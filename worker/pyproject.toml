@@ -9,9 +9,9 @@ description = "Typed Python/PyTorch worker for PerceptionLab training, inference
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [
-  "datasets>=3,<5",
+  "datasets>=5.0.1,<6",
   "numpy>=2,<3",
-  "pillow>=11,<13",
+  "pillow>=13,<14",
   "psycopg[binary]>=3.2,<4",
   "pydantic>=2.11,<3",
   "pydantic-settings>=2.9,<3",
