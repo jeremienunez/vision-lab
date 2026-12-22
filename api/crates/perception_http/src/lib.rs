@@ -1,13 +1,13 @@
 #![forbid(unsafe_code)]
 //! HTTP routes, DTOs, mappers, and public API errors for PerceptionLab.
 
-use axum::Router;
+use axum::{Extension, Router};
 use std::sync::Arc;
 
 use perception_app::{
-    AnnotationRepository, DatasetRepository, DatasetVersionRepository, InferenceEngine,
-    InferenceRunRepository, ModelExportRepository, ModelRepository, OverlayRenderer,
-    SampleRepository, SampleStorage, TrainingJobQueue, TrainingJobRepository,
+    AnnotationRepository, DatasetRepository, DatasetVersionRepository, DependencyProbe,
+    InferenceEngine, InferenceRunRepository, ModelExportRepository, ModelRepository,
+    OverlayRenderer, SampleRepository, SampleStorage, TrainingJobQueue, TrainingJobRepository,
     TrainingMetricRepository,
 };
 
@@ -23,6 +23,11 @@ pub const CRATE_NAME: &str = "perception_http";
 
 pub fn router() -> Router {
     routes::health::routes()
+}
+
+/// Makes `/health` report live dependency states instead of `not_configured`.
+pub fn with_dependency_probe(router: Router, probe: Arc<dyn DependencyProbe>) -> Router {
+    router.layer(Extension(probe))
 }
 
 pub fn router_with_dataset_repository(dataset_repository: Arc<dyn DatasetRepository>) -> Router {

@@ -5,8 +5,8 @@ use axum::body::to_bytes;
 use axum::http::{Request, StatusCode};
 use perception_app::{
     AnnotationDraft, AnnotationRepository, DatasetDraft, DatasetRepository, DatasetVersionDraft,
-    DatasetVersionRepository, SampleDraft, SampleRepository, SampleStorage, SampleStorageCommand,
-    StoredSample, UseCaseError,
+    DatasetVersionMembers, DatasetVersionRepository, SampleDraft, SampleRepository, SampleStorage,
+    SampleStorageCommand, StoredSample, UseCaseError,
 };
 use perception_domain::{DatasetId, DatasetVersionId, SampleId};
 use serde_json::{Value, json};
@@ -140,6 +140,7 @@ impl DatasetVersionRepository for RouteDatasetVersionRepository {
     async fn create(
         &self,
         version: DatasetVersionDraft,
+        _members: DatasetVersionMembers,
     ) -> Result<DatasetVersionDraft, UseCaseError> {
         self.versions
             .lock()

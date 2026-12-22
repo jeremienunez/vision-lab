@@ -2,7 +2,7 @@ use std::{collections::BTreeMap, sync::Mutex};
 
 use async_trait::async_trait;
 use perception_app::{
-    CreateTrainingJobCommand, CreateTrainingJobUseCase, DatasetVersionDraft,
+    CreateTrainingJobCommand, CreateTrainingJobUseCase, DatasetVersionDraft, DatasetVersionMembers,
     DatasetVersionRepository, ListTrainingJobsUseCase, TrainingJobDraft, TrainingJobQueue,
     TrainingJobQueueEntry, TrainingJobQueueStatus, TrainingJobRepository,
     TransitionTrainingJobCommand, TransitionTrainingJobUseCase, UseCaseError,
@@ -19,6 +19,7 @@ impl DatasetVersionRepository for InMemoryDatasetVersionRepository {
     async fn create(
         &self,
         version: DatasetVersionDraft,
+        _members: DatasetVersionMembers,
     ) -> Result<DatasetVersionDraft, UseCaseError> {
         self.versions
             .lock()
@@ -155,7 +156,7 @@ async fn create_training_job_queues_job_for_existing_dataset_version() {
     let jobs = InMemoryTrainingJobRepository::default();
     let queue = InMemoryTrainingJobQueue::default();
     let version = versions
-        .create(version_fixture())
+        .create(version_fixture(), DatasetVersionMembers::default())
         .await
         .expect("version is created");
 
@@ -195,7 +196,7 @@ async fn list_training_jobs_returns_repository_jobs() {
     let versions = InMemoryDatasetVersionRepository::default();
     let jobs = InMemoryTrainingJobRepository::default();
     let version = versions
-        .create(version_fixture())
+        .create(version_fixture(), DatasetVersionMembers::default())
         .await
         .expect("version is created");
     let created = CreateTrainingJobUseCase::new(&versions, &jobs)
@@ -247,7 +248,7 @@ async fn transition_training_job_persists_valid_status_progression() {
     let versions = InMemoryDatasetVersionRepository::default();
     let jobs = InMemoryTrainingJobRepository::default();
     let version = versions
-        .create(version_fixture())
+        .create(version_fixture(), DatasetVersionMembers::default())
         .await
         .expect("version is created");
     let created = CreateTrainingJobUseCase::new(&versions, &jobs)
@@ -297,7 +298,7 @@ async fn transition_training_job_rejects_invalid_status_progression() {
     let versions = InMemoryDatasetVersionRepository::default();
     let jobs = InMemoryTrainingJobRepository::default();
     let version = versions
-        .create(version_fixture())
+        .create(version_fixture(), DatasetVersionMembers::default())
         .await
         .expect("version is created");
     let created = CreateTrainingJobUseCase::new(&versions, &jobs)

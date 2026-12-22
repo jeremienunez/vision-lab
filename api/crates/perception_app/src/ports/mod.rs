@@ -1,6 +1,7 @@
 pub mod annotation_repository;
 pub mod dataset_repository;
 pub mod dataset_version_repository;
+pub mod dependency_probe;
 pub mod inference_engine;
 pub mod inference_run_repository;
 pub mod model_export_repository;
@@ -15,6 +16,7 @@ pub mod training_metric_repository;
 pub use annotation_repository::AnnotationRepository;
 pub use dataset_repository::DatasetRepository;
 pub use dataset_version_repository::DatasetVersionRepository;
+pub use dependency_probe::{DependencyProbe, DependencyReport, DependencyState};
 pub use inference_engine::InferenceEngine;
 pub use inference_run_repository::InferenceRunRepository;
 pub use model_export_repository::ModelExportRepository;

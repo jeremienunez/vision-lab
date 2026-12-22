@@ -7,15 +7,25 @@ Feature: Model export
     When I request an export for the model with format "onnx"
     Then the response status should be 201
 
-  Scenario: Successful ONNX export creates artifact reference
+  Scenario: Requested export waits for the worker
     Given a registered model exists and its artifact is available
     When I request an export for the model with format "onnx"
-    Then the export status should be "succeeded" and include an ONNX artifact URI
+    Then the export status should be "queued" and the artifact URI should be empty
 
-  Scenario: CoreML export is available
-    Given a registered model exists and its artifact is available
-    When I request an export for the model with format "coreml"
-    Then the export status should be "succeeded" and include a CoreML artifact URI
+  Scenario: Worker converts a queued ONNX export
+    Given an ONNX export is queued for a registered model
+    When the worker processes one export
+    Then the export status should be "succeeded" and the ONNX artifact should exist in storage
+
+  Scenario: INT8 export requires a calibration dataset
+    Given an INT8 export is queued and no calibration dataset exists for its dataset version
+    When the worker processes one export
+    Then the export status should be "failed" and the error should mention the calibration dataset
+
+  Scenario: CoreML conversion is reported as unavailable
+    Given a CoreML export is queued for a registered model
+    When the worker processes one export
+    Then the export status should be "failed" with a readable error
 
   Scenario: Reject unsupported export format
     Given a registered model exists

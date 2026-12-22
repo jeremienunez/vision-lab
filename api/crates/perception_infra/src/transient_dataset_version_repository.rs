@@ -1,7 +1,9 @@
 use std::sync::RwLock;
 
 use async_trait::async_trait;
-use perception_app::{DatasetVersionDraft, DatasetVersionRepository, UseCaseError};
+use perception_app::{
+    DatasetVersionDraft, DatasetVersionMembers, DatasetVersionRepository, UseCaseError,
+};
 use perception_domain::{DatasetId, DatasetVersionId};
 
 #[derive(Default)]
@@ -14,6 +16,7 @@ impl DatasetVersionRepository for TransientDatasetVersionRepository {
     async fn create(
         &self,
         version: DatasetVersionDraft,
+        _members: DatasetVersionMembers,
     ) -> Result<DatasetVersionDraft, UseCaseError> {
         self.versions
             .write()

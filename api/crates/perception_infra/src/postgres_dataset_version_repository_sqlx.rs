@@ -1,7 +1,9 @@
 use std::collections::BTreeMap;
 
 use async_trait::async_trait;
-use perception_app::{DatasetVersionDraft, DatasetVersionRepository, UseCaseError};
+use perception_app::{
+    DatasetVersionDraft, DatasetVersionMembers, DatasetVersionRepository, UseCaseError,
+};
 use perception_domain::{DatasetId, DatasetVersionId};
 use sqlx::{PgPool, Row, postgres::PgRow, types::Json};
 
@@ -20,7 +22,13 @@ impl DatasetVersionRepository for PostgresDatasetVersionRepository {
     async fn create(
         &self,
         version: DatasetVersionDraft,
+        members: DatasetVersionMembers,
     ) -> Result<DatasetVersionDraft, UseCaseError> {
+        let mut transaction =
+            self.pool.begin().await.map_err(|_| {
+                UseCaseError::Repository("postgres dataset version transaction failed")
+            })?;
+
         sqlx::query(
             r#"
             INSERT INTO dataset_versions (
@@ -42,9 +50,57 @@ impl DatasetVersionRepository for PostgresDatasetVersionRepository {
         .bind(Json(&version.classes_snapshot))
         .bind(Json(&version.split_config))
         .bind(&version.created_by)
-        .execute(&self.pool)
+        .execute(&mut *transaction)
         .await
         .map_err(|_| UseCaseError::Repository("postgres dataset version create failed"))?;
+
+        let (sample_ids, split_names): (Vec<uuid::Uuid>, Vec<&str>) = members
+            .samples
+            .iter()
+            .map(|member| (member.sample_id.into_uuid(), member.split.as_str()))
+            .unzip();
+        sqlx::query(
+            r#"
+            INSERT INTO dataset_version_samples (
+                dataset_version_id, dataset_id, sample_id, split_name
+            )
+            SELECT $1, $2, member.sample_id, member.split_name
+            FROM UNNEST($3::uuid[], $4::text[]) AS member(sample_id, split_name)
+            "#,
+        )
+        .bind(version.id.into_uuid())
+        .bind(version.dataset_id.into_uuid())
+        .bind(&sample_ids)
+        .bind(&split_names)
+        .execute(&mut *transaction)
+        .await
+        .map_err(|_| UseCaseError::Repository("postgres dataset version samples failed"))?;
+
+        let annotation_ids: Vec<uuid::Uuid> = members
+            .annotation_ids
+            .iter()
+            .map(|annotation_id| annotation_id.into_uuid())
+            .collect();
+        sqlx::query(
+            r#"
+            INSERT INTO dataset_version_annotations (
+                dataset_version_id, dataset_id, annotation_id
+            )
+            SELECT $1, $2, member.annotation_id
+            FROM UNNEST($3::uuid[]) AS member(annotation_id)
+            "#,
+        )
+        .bind(version.id.into_uuid())
+        .bind(version.dataset_id.into_uuid())
+        .bind(&annotation_ids)
+        .execute(&mut *transaction)
+        .await
+        .map_err(|_| UseCaseError::Repository("postgres dataset version annotations failed"))?;
+
+        transaction
+            .commit()
+            .await
+            .map_err(|_| UseCaseError::Repository("postgres dataset version commit failed"))?;
 
         Ok(version)
     }

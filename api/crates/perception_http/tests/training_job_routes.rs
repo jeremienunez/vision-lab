@@ -7,9 +7,9 @@ use async_trait::async_trait;
 use axum::body::to_bytes;
 use axum::http::{Request, StatusCode};
 use perception_app::{
-    DatasetVersionDraft, DatasetVersionRepository, TrainingJobDraft, TrainingJobQueue,
-    TrainingJobQueueEntry, TrainingJobQueueStatus, TrainingJobRepository, TrainingMetricDraft,
-    TrainingMetricRepository, UseCaseError,
+    DatasetVersionDraft, DatasetVersionMembers, DatasetVersionRepository, TrainingJobDraft,
+    TrainingJobQueue, TrainingJobQueueEntry, TrainingJobQueueStatus, TrainingJobRepository,
+    TrainingMetricDraft, TrainingMetricRepository, UseCaseError,
 };
 use perception_domain::{
     DatasetId, DatasetVersionId, TrainingHyperparameters, TrainingJobId, TrainingJobStatus,
@@ -28,6 +28,7 @@ impl DatasetVersionRepository for RouteDatasetVersionRepository {
     async fn create(
         &self,
         version: DatasetVersionDraft,
+        _members: DatasetVersionMembers,
     ) -> Result<DatasetVersionDraft, UseCaseError> {
         self.versions
             .lock()
@@ -236,16 +237,19 @@ fn class_metric_fixture(
 async fn create_training_job_route_returns_queued_job_for_existing_dataset_version() {
     let versions = Arc::new(RouteDatasetVersionRepository::default());
     let version = versions
-        .create(DatasetVersionDraft {
-            id: DatasetVersionId::new(),
-            dataset_id: DatasetId::new(),
-            version_name: "v1".to_owned(),
-            sample_count: 1,
-            annotation_count: 1,
-            classes_snapshot: vec!["cup".to_owned()],
-            split_config: BTreeMap::new(),
-            created_by: "local-user".to_owned(),
-        })
+        .create(
+            DatasetVersionDraft {
+                id: DatasetVersionId::new(),
+                dataset_id: DatasetId::new(),
+                version_name: "v1".to_owned(),
+                sample_count: 1,
+                annotation_count: 1,
+                classes_snapshot: vec!["cup".to_owned()],
+                split_config: BTreeMap::new(),
+                created_by: "local-user".to_owned(),
+            },
+            DatasetVersionMembers::default(),
+        )
         .await
         .expect("version is created");
     let app = perception_http::router_with_training_job_ports(
@@ -286,6 +290,8 @@ async fn create_training_job_route_returns_queued_job_for_existing_dataset_versi
     assert_eq!(job["model_family"], "yolo");
     assert_eq!(job["base_model"], "yolo11n");
     assert_eq!(job["status"], "queued");
+    assert_eq!(job["hyperparameters"]["epochs"], 5);
+    assert_eq!(job["error_message"], Value::Null);
 }
 
 #[tokio::test]
@@ -293,16 +299,19 @@ async fn create_training_job_route_enqueues_created_job() {
     let versions = Arc::new(RouteDatasetVersionRepository::default());
     let queue = Arc::new(RouteTrainingJobQueue::default());
     let version = versions
-        .create(DatasetVersionDraft {
-            id: DatasetVersionId::new(),
-            dataset_id: DatasetId::new(),
-            version_name: "v1".to_owned(),
-            sample_count: 1,
-            annotation_count: 1,
-            classes_snapshot: vec!["cup".to_owned()],
-            split_config: BTreeMap::new(),
-            created_by: "local-user".to_owned(),
-        })
+        .create(
+            DatasetVersionDraft {
+                id: DatasetVersionId::new(),
+                dataset_id: DatasetId::new(),
+                version_name: "v1".to_owned(),
+                sample_count: 1,
+                annotation_count: 1,
+                classes_snapshot: vec!["cup".to_owned()],
+                split_config: BTreeMap::new(),
+                created_by: "local-user".to_owned(),
+            },
+            DatasetVersionMembers::default(),
+        )
         .await
         .expect("version is created");
     let app = perception_http::router_with_training_job_ports(

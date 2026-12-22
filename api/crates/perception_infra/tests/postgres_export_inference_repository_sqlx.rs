@@ -1,13 +1,14 @@
 use std::{collections::BTreeMap, path::Path};
 
 use perception_app::{
-    DatasetDraft, DatasetRepository, DatasetVersionDraft, DatasetVersionRepository, DetectionDraft,
-    InferenceRunDraft, InferenceRunRepository, ModelDraft, ModelExportDraft, ModelExportRepository,
-    ModelRepository, TaskType, TrainingJobDraft, TrainingJobRepository,
+    DatasetDraft, DatasetRepository, DatasetVersionDraft, DatasetVersionMembers,
+    DatasetVersionRepository, DetectionDraft, InferenceRunDraft, InferenceRunRepository,
+    ModelDraft, ModelExportDraft, ModelExportRepository, ModelRepository, TaskType,
+    TrainingJobDraft, TrainingJobRepository,
 };
 use perception_domain::{
-    DatasetId, DatasetStatus, DatasetVersionId, ExportStatus, InferenceRunId, ModelExportId,
-    ModelId, ModelStatus, NormalizedBbox, TrainingHyperparameters, TrainingJobId,
+    DatasetId, DatasetStatus, DatasetVersionId, ExportPrecision, ExportStatus, InferenceRunId,
+    ModelExportId, ModelId, ModelStatus, NormalizedBbox, TrainingHyperparameters, TrainingJobId,
     TrainingJobStatus,
 };
 use perception_infra::{
@@ -78,9 +79,14 @@ fn export_fixture(model_id: ModelId, format: &str) -> ModelExportDraft {
         id: ModelExportId::new(),
         model_id,
         format: format.to_owned(),
+        precision: ExportPrecision::Fp16,
         artifact_uri: Some(format!("file:///tmp/model.{format}")),
         status: ExportStatus::Succeeded,
         error_message: None,
+        benchmark_summary: BTreeMap::from([(
+            "export_runtime".to_owned(),
+            "onnxruntime-cpu".to_owned(),
+        )]),
     }
 }
 
@@ -158,7 +164,10 @@ async fn create_model(pool: &sqlx::PgPool) -> ModelDraft {
         .await
         .expect("dataset is created");
     let version = version_repository
-        .create(version_fixture(dataset.id))
+        .create(
+            version_fixture(dataset.id),
+            DatasetVersionMembers::default(),
+        )
         .await
         .expect("version is created");
     let job = job_repository

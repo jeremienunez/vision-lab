@@ -28,6 +28,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         model_repository,
         model_export_repository,
         inference_run_repository,
+        health_pool,
     ): (
         Arc<dyn perception_app::DatasetRepository>,
         Arc<dyn perception_app::SampleRepository>,
@@ -39,6 +40,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Arc<dyn perception_app::ModelRepository>,
         Arc<dyn perception_app::ModelExportRepository>,
         Arc<dyn perception_app::InferenceRunRepository>,
+        Option<sqlx::PgPool>,
     ) = match perception_infra::RepositoryBackend::from_env() {
         perception_infra::RepositoryBackend::Postgres => {
             tracing::info!(
@@ -85,8 +87,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     database_pool.clone(),
                 )),
                 Arc::new(perception_infra::PostgresInferenceRunRepository::new(
-                    database_pool,
+                    database_pool.clone(),
                 )),
+                Some(database_pool),
             )
         }
         perception_infra::RepositoryBackend::Transient => (
@@ -100,6 +103,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             Arc::new(perception_infra::TransientModelRepository::default()),
             Arc::new(perception_infra::TransientModelExportRepository::default()),
             Arc::new(perception_infra::TransientInferenceRunRepository::default()),
+            None,
         ),
     };
     let artifact_root = std::env::var("PERCEPTIONLAB_ARTIFACT_ROOT")
@@ -117,7 +121,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         };
     let storage_root = std::env::var("PERCEPTIONLAB_STORAGE_ROOT")
         .unwrap_or_else(|_| ".perceptionlab/storage".to_owned());
-    let sample_storage = Arc::new(perception_infra::LocalSampleStorage::new(storage_root));
+    let sample_storage = Arc::new(perception_infra::LocalSampleStorage::new(
+        storage_root.clone(),
+    ));
+    let dependency_probe = Arc::new(perception_infra::PlatformDependencyProbe::new(
+        health_pool,
+        storage_root,
+    ));
     let api_key_auth_config = perception_http::ApiKeyAuthConfig::from_env();
     if api_key_auth_config.is_enabled() {
         tracing::info!("api key auth enabled");
@@ -138,6 +148,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         overlay_renderer,
         inference_engine,
     );
+    let app = perception_http::with_dependency_probe(app, dependency_probe);
     let app = perception_http::with_optional_api_key_auth(app, api_key_auth_config);
 
     axum::serve(listener, app).await?;

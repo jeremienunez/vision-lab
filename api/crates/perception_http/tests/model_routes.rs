@@ -494,7 +494,7 @@ async fn infer_model_route_rejects_invalid_image_file() {
 }
 
 #[tokio::test]
-async fn export_model_route_creates_and_lists_onnx_exports() {
+async fn export_model_route_queues_and_lists_onnx_exports() {
     let models = Arc::new(RouteModelRepository::default());
     let exports = Arc::new(RouteModelExportRepository::default());
     let runs = Arc::new(RouteInferenceRunRepository::default());
@@ -530,8 +530,9 @@ async fn export_model_route_creates_and_lists_onnx_exports() {
     let export = json_body(response).await;
     assert_eq!(export["model_id"], model.id.to_string());
     assert_eq!(export["format"], "onnx");
-    assert_eq!(export["artifact_uri"], "file:///tmp/model.onnx");
-    assert_eq!(export["status"], "succeeded");
+    assert_eq!(export["precision"], "fp32");
+    assert_eq!(export["artifact_uri"], Value::Null);
+    assert_eq!(export["status"], "queued");
     assert_eq!(export["error_message"], Value::Null);
 
     let response = app
@@ -554,7 +555,7 @@ async fn export_model_route_creates_and_lists_onnx_exports() {
             .len(),
         1
     );
-    assert_eq!(body["exports"][0]["artifact_uri"], "file:///tmp/model.onnx");
+    assert_eq!(body["exports"][0]["status"], "queued");
 
     let listed = exports
         .list_by_model(model.id)
@@ -564,7 +565,7 @@ async fn export_model_route_creates_and_lists_onnx_exports() {
 }
 
 #[tokio::test]
-async fn export_model_route_creates_coreml_export() {
+async fn export_model_route_queues_coreml_export() {
     let models = Arc::new(RouteModelRepository::default());
     let exports = Arc::new(RouteModelExportRepository::default());
     let runs = Arc::new(RouteInferenceRunRepository::default());
@@ -599,8 +600,9 @@ async fn export_model_route_creates_coreml_export() {
     let export = json_body(response).await;
     assert_eq!(export["model_id"], model.id.to_string());
     assert_eq!(export["format"], "coreml");
-    assert_eq!(export["artifact_uri"], "file:///tmp/model.mlpackage");
-    assert_eq!(export["status"], "succeeded");
+    assert_eq!(export["precision"], "fp32");
+    assert_eq!(export["artifact_uri"], Value::Null);
+    assert_eq!(export["status"], "queued");
     assert_eq!(export["error_message"], Value::Null);
 }
 

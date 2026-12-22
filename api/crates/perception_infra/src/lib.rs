@@ -1,12 +1,14 @@
 #![forbid(unsafe_code)]
 //! PostgreSQL, storage, queue, and config adapters for PerceptionLab.
 
+mod dependency_probe;
 mod fake_inference_engine;
 mod local_sample_storage;
 mod postgres_annotation_repository_sqlx;
 mod postgres_dataset_repository_sqlx;
 mod postgres_dataset_version_repository_sqlx;
 mod postgres_inference_run_repository_sqlx;
+mod postgres_json_summary;
 mod postgres_model_export_repository_sqlx;
 mod postgres_model_repository_sqlx;
 mod postgres_sample_repository_sqlx;
@@ -27,6 +29,7 @@ mod transient_training_job_repository;
 mod transient_training_metric_repository;
 mod yolo_cli_inference_engine;
 
+pub use dependency_probe::PlatformDependencyProbe;
 pub use fake_inference_engine::FakeInferenceEngine;
 pub use local_sample_storage::LocalSampleStorage;
 pub use postgres_annotation_repository_sqlx::PostgresAnnotationRepository;

@@ -1,14 +1,21 @@
 use perception_app::{ModelExportDraft, ModelExportRepository};
-use perception_domain::{ExportStatus, ModelExportId, ModelId};
+use std::collections::BTreeMap;
+
+use perception_domain::{ExportPrecision, ExportStatus, ModelExportId, ModelId};
 
 fn export_fixture(model_id: ModelId, format: &str) -> ModelExportDraft {
     ModelExportDraft {
         id: ModelExportId::new(),
         model_id,
         format: format.to_owned(),
+        precision: ExportPrecision::Fp16,
         artifact_uri: Some(format!("file:///tmp/model.{format}")),
         status: ExportStatus::Succeeded,
         error_message: None,
+        benchmark_summary: BTreeMap::from([(
+            "export_runtime".to_owned(),
+            "onnxruntime-cpu".to_owned(),
+        )]),
     }
 }
 

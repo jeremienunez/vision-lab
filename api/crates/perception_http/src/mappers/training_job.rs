@@ -10,6 +10,8 @@ pub fn training_job_response(job: TrainingJobDraft) -> TrainingJobResponse {
         model_family: job.model_family,
         base_model: job.base_model,
         status: training_job_status_name(job.status),
+        hyperparameters: job.hyperparameters,
+        error_message: job.error_message,
     }
 }
 

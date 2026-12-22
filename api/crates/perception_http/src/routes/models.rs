@@ -141,6 +141,7 @@ async fn export_model(
         .execute(ExportModelCommand {
             model_id,
             format: request.format,
+            precision: request.precision,
         })
         .await?;
 

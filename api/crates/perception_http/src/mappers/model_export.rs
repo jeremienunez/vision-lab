@@ -8,9 +8,11 @@ pub fn model_export_response(export: ModelExportDraft) -> ModelExportResponse {
         id: export.id.to_string(),
         model_id: export.model_id.to_string(),
         format: export.format,
+        precision: export.precision.as_str(),
         artifact_uri: export.artifact_uri,
         status: export_status_name(export.status),
         error_message: export.error_message,
+        benchmark_summary: export.benchmark_summary,
     }
 }
 

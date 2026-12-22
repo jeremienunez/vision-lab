@@ -1,4 +1,6 @@
-use perception_domain::{ExportStatus, ModelExportId, ModelId, ModelStatus};
+use std::collections::BTreeMap;
+
+use perception_domain::{ExportPrecision, ExportStatus, ModelExportId, ModelId, ModelStatus};
 
 use crate::{ModelExportDraft, ModelExportRepository, ModelRepository, UseCaseError};
 
@@ -6,8 +8,10 @@ use crate::{ModelExportDraft, ModelExportRepository, ModelRepository, UseCaseErr
 pub struct ExportModelCommand {
     pub model_id: ModelId,
     pub format: String,
+    pub precision: String,
 }
 
+/// Queues a model export for the Python worker, which owns the actual conversion.
 pub struct ExportModelUseCase<'repository> {
     model_repository: &'repository dyn ModelRepository,
     export_repository: &'repository dyn ModelExportRepository,
@@ -29,6 +33,13 @@ impl<'repository> ExportModelUseCase<'repository> {
         command: ExportModelCommand,
     ) -> Result<ModelExportDraft, UseCaseError> {
         let format = normalized_format(&command.format)?;
+        let precision = ExportPrecision::parse(&command.precision)
+            .map_err(|_| UseCaseError::Validation("unsupported model export precision"))?;
+
+        if format == "coreml" && precision == ExportPrecision::Int8 {
+            return Err(UseCaseError::Validation("int8 export requires onnx format"));
+        }
+
         let model = self
             .model_repository
             .get(command.model_id)
@@ -45,10 +56,12 @@ impl<'repository> ExportModelUseCase<'repository> {
             .create(ModelExportDraft {
                 id: ModelExportId::new(),
                 model_id: model.id,
-                artifact_uri: Some(export_artifact_uri(&model.artifact_uri, &format)),
                 format,
-                status: ExportStatus::Succeeded,
+                precision,
+                artifact_uri: None,
+                status: ExportStatus::Queued,
                 error_message: None,
+                benchmark_summary: BTreeMap::new(),
             })
             .await
     }
@@ -61,21 +74,5 @@ fn normalized_format(format: &str) -> Result<String, UseCaseError> {
         Ok(normalized)
     } else {
         Err(UseCaseError::Validation("unsupported model export format"))
-    }
-}
-
-fn export_artifact_uri(model_artifact_uri: &str, format: &str) -> String {
-    let extension = match format {
-        "coreml" => "mlpackage",
-        _ => "onnx",
-    };
-    let model_artifact_uri = model_artifact_uri.trim();
-
-    if let Some(stem) = model_artifact_uri.strip_suffix(".pt") {
-        format!("{stem}.{extension}")
-    } else if let Some(stem) = model_artifact_uri.strip_suffix(".pth") {
-        format!("{stem}.{extension}")
-    } else {
-        format!("{model_artifact_uri}.{extension}")
     }
 }

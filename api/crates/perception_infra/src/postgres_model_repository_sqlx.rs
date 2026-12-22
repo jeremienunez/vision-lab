@@ -1,10 +1,10 @@
-use std::collections::BTreeMap;
-
 use async_trait::async_trait;
 use perception_app::{ModelDraft, ModelRepository, UseCaseError};
 use perception_domain::{DatasetVersionId, ModelId, ModelStatus, TrainingJobId};
 use serde_json::Value;
 use sqlx::{PgPool, Row, postgres::PgRow, types::Json};
+
+use crate::postgres_json_summary::string_map_from_json;
 
 pub struct PostgresModelRepository {
     pool: PgPool,
@@ -135,32 +135,11 @@ fn row_to_model(row: PgRow) -> Result<ModelDraft, UseCaseError> {
             .map_err(|_| UseCaseError::Repository("postgres model dataset version id invalid"))?,
         model_family: row.get("model_family"),
         artifact_uri: row.get("artifact_uri"),
-        metrics_summary: metrics_summary_from_json(metrics_summary.0)?,
+        metrics_summary: string_map_from_json(metrics_summary.0).ok_or(
+            UseCaseError::Repository("postgres model metrics summary invalid"),
+        )?,
         status: model_status_from_str(&status)?,
     })
-}
-
-fn metrics_summary_from_json(value: Value) -> Result<BTreeMap<String, String>, UseCaseError> {
-    let Value::Object(object) = value else {
-        return Err(UseCaseError::Repository(
-            "postgres model metrics summary invalid",
-        ));
-    };
-
-    Ok(object
-        .into_iter()
-        .map(|(key, value)| (key, json_value_to_string(value)))
-        .collect())
-}
-
-fn json_value_to_string(value: Value) -> String {
-    match value {
-        Value::String(value) => value,
-        Value::Null => "null".to_owned(),
-        Value::Bool(value) => value.to_string(),
-        Value::Number(value) => value.to_string(),
-        Value::Array(_) | Value::Object(_) => value.to_string(),
-    }
 }
 
 fn model_status_to_str(status: ModelStatus) -> &'static str {
