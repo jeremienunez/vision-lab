@@ -100,10 +100,10 @@ Import a YOLO export into the local seed-manifest format:
 
 ```bash
 cd worker
-PERCEPTIONLAB_DATA_ROOT=/media/jerem/ubuntu1/perceptionlab/datasets \
+PERCEPTIONLAB_DATA_ROOT=/path/to/perceptionlab-data/datasets \
 UV_CACHE_DIR=../.perceptionlab/cache/uv \
 uv run perception-worker ingest-yolo \
-  /media/jerem/ubuntu1/perceptionlab/raw/phone-remote-yolo \
+  /path/to/perceptionlab-data/raw/phone-remote-yolo \
   --target-name phone-remote-mix \
   --classes phone,remote,person,laptop,mouse,keyboard \
   --split train
@@ -112,6 +112,6 @@ uv run perception-worker ingest-yolo \
 Then seed and train:
 
 ```bash
-PERCEPTIONLAB_SEED_DATASET_ROOT=/media/jerem/ubuntu1/perceptionlab/datasets/phone-remote-mix make seed
+PERCEPTIONLAB_SEED_DATASET_ROOT=/path/to/perceptionlab-data/datasets/phone-remote-mix make seed
 make worker-yolo-once
 ```

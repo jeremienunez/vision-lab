@@ -4,6 +4,33 @@ All notable changes to this project will be documented in this file.
 
 The format follows Keep a Changelog principles, and versioning should follow SemVer once releases start.
 
+## [Unreleased]
+
+### Added
+
+- Worker-side model exports: `process-export-once` converts queued exports to ONNX in FP32, FP16, or calibrated INT8 and benchmarks the artifact.
+- Export `precision` and `benchmark_summary` in the API, the PostgreSQL schema, and the OpenAPI contract.
+- Calibration dataset convention with `calibration-build` and `calibration-validate`.
+- Mobile benchmark summary contract, merged in the model registry summary per exported variant.
+- Dashboard experiment comparison table at `/experiments`.
+- `npm run smoke:p0`, which runs upload, versioning, training, export, and inference for real on CPU.
+- GitHub Actions workflow running the quality gate, the PostgreSQL tests, and the P0 flow smoke.
+- `hyperparameters` and `error_message` in training job responses.
+
+### Changed
+
+- `POST /models/{model_id}/exports` answers `queued` instead of `succeeded`: it used to report an artifact that was never written. Exports recorded that way are marked as failed by the migration.
+- `/health` reports the live state of PostgreSQL, the queue, and storage instead of always `not_configured`.
+- `POST /models/compare` ranks latency, load time, and size metrics by lowest value.
+- The fire demo registers its model without the invented mAP50 it used to carry.
+- Local defaults no longer point to a personal filesystem, and the generated database URL uses the port published by Compose.
+
+### Fixed
+
+- Dataset versions now freeze their samples, annotations, and splits. Training used to read the current content of the dataset.
+- Two samples with the same filename no longer overwrite each other when a YOLO dataset is materialized.
+- A training job whose error has no message is now recorded as failed instead of staying `running`.
+
 ## [0.1.0] - 2026-06-15
 
 ### Added

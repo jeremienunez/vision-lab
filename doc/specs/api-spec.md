@@ -18,7 +18,7 @@ When it is unset or blank, the API remains open for local MVP ergonomics.
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| GET | `/health` | Check API readiness. |
+| GET | `/health` | Check API readiness and the live state of the database, storage, and queue. |
 | POST | `/datasets` | Create a dataset. |
 | GET | `/datasets` | List datasets. |
 | GET | `/datasets/{dataset_id}` | Read dataset detail. |
@@ -39,8 +39,8 @@ When it is unset or blank, the API remains open for local MVP ergonomics.
 | GET | `/models` | List registered models. |
 | GET | `/models/{model_id}` | Read model detail. |
 | POST | `/models/{model_id}/infer` | Run inference on an image. |
-| POST | `/models/{model_id}/exports` | Create model export. |
-| GET | `/models/{model_id}/exports` | List model exports. |
+| POST | `/models/{model_id}/exports` | Queue a model export (`format`, optional `precision`) for the worker. |
+| GET | `/models/{model_id}/exports` | List model exports with their status, artifact, and benchmark summary. |
 
 ## P1 Endpoints
 

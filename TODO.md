@@ -56,7 +56,7 @@
 
 - [x] Import annotations YOLO.
 - [x] Export annotations YOLO.
-- [x] Export model to ONNX.
+- [x] Export model to ONNX through the worker.
 - [x] Generate visual overlay image.
 - [x] Track metrics by class.
 - [x] Publish OpenAPI/Swagger documentation.
@@ -67,7 +67,8 @@
 
 ## P2 - Avance
 
-- [x] Add CoreML export.
+- [x] Accept CoreML export requests.
+- [ ] Convert CoreML exports in the worker (coremltools 9 does not support the locked NumPy 2.4).
 - [x] Add configurable train/validation/test split.
 - [x] Compare models.
 - [x] Promote model.
@@ -94,11 +95,12 @@
 - [x] Add live camera preview mode.
 - [x] Add manual live camera frame inference.
 - [x] Add bounded live camera interval inference.
-- [ ] Add quantization metadata to model registry summaries.
-- [ ] Add calibration dataset convention and validation script.
-- [ ] Add FP16 mobile export smoke.
-- [ ] Add PTQ INT8 compression smoke.
-- [ ] Add mobile benchmark summary format.
+- [x] Add quantization metadata to model registry summaries.
+- [x] Add calibration dataset convention and validation script.
+- [x] Add FP16 mobile export smoke.
+- [x] Add PTQ INT8 compression smoke.
+- [x] Add mobile benchmark summary format.
+- [ ] Benchmark an exported artifact on a real phone.
 - [ ] Stream training logs.
 - [ ] Support video.
 - [ ] Support depth metadata.
@@ -114,7 +116,7 @@
 - [ ] Auto-labeling with existing model.
 - [ ] Run baseline detector evaluation on a fixed live-camera eval set.
 - [ ] Run first fine-tuned YOLO experiment through the worker and model registry.
-- [ ] Add experiment comparison table to the frontend.
+- [x] Add experiment comparison table to the frontend.
 - [ ] Run teacher-student distillation with a larger teacher and mobile student.
 - [ ] Run QAT recovery pass if PTQ accuracy drop is too high.
 - [ ] Promote best mobile artifact for live camera demo.
