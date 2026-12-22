@@ -20,6 +20,7 @@
     "web:dev": "vite --config web/vite.config.mjs",
     "web:build": "vite build --config web/vite.config.mjs",
     "web:preview": "vite preview --config web/vite.config.mjs",
+    "smoke:p0": "node scripts/smoke-p0-flow.mjs",
     "demo:fire": "sh scripts/fire_demo_product.sh",
     "detect:image": "UV_CACHE_DIR=.perceptionlab/cache/uv uv run --project worker perception-worker detect-image",
     "detect:webcam": "UV_CACHE_DIR=.perceptionlab/cache/uv uv run --project worker perception-worker detect-webcam",

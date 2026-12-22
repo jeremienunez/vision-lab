@@ -35,6 +35,8 @@ describe('P0 bootstrap policy', () => {
       /PERCEPTIONLAB_STORAGE_ROOT=\/home\/jerem\/vision-lab\/\.perceptionlab\/storage/,
     );
     assert.doesNotMatch(envContent, /\.\.\//);
+    // Compose publishes PostgreSQL on 55432.
+    assert.match(envContent, /PERCEPTIONLAB_DATABASE_URL=.*@127\.0\.0\.1:55432\/perceptionlab/);
   });
 
   it('keeps uv cache inside the project for worker checks', () => {
@@ -136,6 +138,14 @@ describe('P0 bootstrap policy', () => {
     assert.match(makefile, /^worker-yolo-once:/m);
     assert.match(makefile, /uv run --extra ml perception-worker process-once/);
     assert.match(makefile, /--trainer yolo_finetune/);
+  });
+
+  it('does not default worker targets to a personal filesystem', () => {
+    const makefile = readFileSync('Makefile', 'utf8');
+
+    assert.doesNotMatch(makefile, /\/media\/|\/home\//);
+    assert.match(makefile, /^worker-export-once:/m);
+    assert.match(makefile, /^calibration-build:/m);
   });
 
   it('documents the product-grade P0 quickstart commands', () => {

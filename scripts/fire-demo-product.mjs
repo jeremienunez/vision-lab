@@ -70,7 +70,6 @@ export async function fireDemoProduct(dependencies = {}) {
     version: 'v1',
     artifact_uri: modelArtifactUri,
     metrics_summary: {
-      mAP50: '0.91',
       classes: manifest.dataset.classes.join(','),
     },
   }, apiKey);
