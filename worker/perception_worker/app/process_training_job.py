@@ -1,5 +1,6 @@
 """Application service for processing one leased training job."""
 
+from perception_worker.domain.failure import readable_error
 from perception_worker.ports.job_repository import TrainingJobRepository
 from perception_worker.ports.trainer import Trainer
 
@@ -19,7 +20,7 @@ class TrainingJobProcessor:
         try:
             result = self._trainer.train(job)
         except Exception as error:
-            self._job_repository.mark_failed(job.job_id, str(error))
+            self._job_repository.mark_failed(job.job_id, readable_error(error))
             raise
 
         self._job_repository.mark_succeeded(job.job_id, result)

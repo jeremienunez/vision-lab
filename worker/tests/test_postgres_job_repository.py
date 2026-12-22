@@ -1,9 +1,8 @@
-import os
 import uuid
-from pathlib import Path
 
 import psycopg
 import pytest
+from postgres_schema import required_test_database_url
 from psycopg.types.json import Jsonb
 
 from perception_worker.adapters.db.postgres_job_repository import PostgresTrainingJobRepository
@@ -12,14 +11,10 @@ from perception_worker.domain.training_result import TrainingResult
 
 @pytest.fixture()
 def database_url() -> str:
-    value = os.environ.get("PERCEPTIONLAB_DATABASE_URL")
-    if not value:
-        pytest.skip("PERCEPTIONLAB_DATABASE_URL is required for PostgreSQL worker tests")
-    return value
+    return required_test_database_url()
 
 
 def test_postgres_job_repository_leases_and_completes_job(database_url: str) -> None:
-    ensure_schema(database_url)
     job_id, version_id = insert_queued_job(database_url)
     repository = PostgresTrainingJobRepository(
         database_url=database_url,
@@ -86,7 +81,6 @@ def test_postgres_job_repository_leases_and_completes_job(database_url: str) -> 
 
 
 def test_postgres_job_repository_marks_failed_jobs(database_url: str) -> None:
-    ensure_schema(database_url)
     job_id, _version_id = insert_queued_job(database_url)
     repository = PostgresTrainingJobRepository(
         database_url=database_url,
@@ -110,22 +104,6 @@ def test_postgres_job_repository_marks_failed_jobs(database_url: str) -> None:
         ).fetchone()
 
     assert row == ("failed", "training failed", "failed", "training failed")
-
-
-def ensure_schema(database_url: str) -> None:
-    with psycopg.connect(database_url, autocommit=True) as connection:
-        exists_row = connection.execute(
-            "SELECT to_regclass('public.training_jobs') IS NOT NULL"
-        ).fetchone()
-        assert exists_row is not None
-        exists = exists_row[0]
-        if exists:
-            return
-
-        migration = (
-            Path(__file__).parents[2] / "api" / "migrations" / "0001_initial_schema.sql"
-        ).read_text(encoding="utf-8")
-        connection.execute(migration)
 
 
 def insert_queued_job(database_url: str) -> tuple[uuid.UUID, uuid.UUID]:

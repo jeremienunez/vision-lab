@@ -89,3 +89,33 @@ def test_local_yolo_dataset_writer_uses_validation_split_when_present(tmp_path: 
     result = writer.write(job_id="job_001", snapshot=snapshot)
 
     assert "val: images/validation\n" in result.data_yaml_path.read_text(encoding="utf-8")
+
+
+def test_local_yolo_dataset_writer_keeps_samples_sharing_a_filename(tmp_path: Path) -> None:
+    samples = []
+    for index, color in enumerate(((255, 0, 0), (0, 0, 255))):
+        source_image = tmp_path / f"source-{index}.png"
+        Image.new("RGB", (20, 10), color=color).save(source_image)
+        samples.append(
+            YoloDatasetSample(
+                sample_id=f"sample_{index}",
+                source_path=source_image,
+                filename="image.png",
+                split_name="train",
+                annotations=(),
+            )
+        )
+
+    result = LocalYoloDatasetWriter(root=tmp_path / "materialized").write(
+        job_id="job_001",
+        snapshot=YoloDatasetSnapshot(
+            dataset_version_id="dsv_001",
+            classes=("phone",),
+            samples=tuple(samples),
+        ),
+    )
+
+    image_root = result.root / "images" / "train"
+    assert (image_root / "image.png").read_bytes() == samples[0].source_path.read_bytes()
+    assert (image_root / "sample_1-image.png").read_bytes() == samples[1].source_path.read_bytes()
+    assert len(list((result.root / "labels" / "train").iterdir())) == 2

@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "MobileBenchmarkSummary",
+  "description": "Benchmark attached to one exported model artifact. Latencies are measured on benchmark_device, the worker host, until a phone runner exists.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "export_format",
+    "precision",
+    "compression_method",
+    "quantization_mode",
+    "export_runtime",
+    "benchmark_device",
+    "input_shape",
+    "iterations",
+    "artifact_size_mb",
+    "load_time_ms",
+    "cold_latency_ms",
+    "warm_latency_p50_ms",
+    "warm_latency_p95_ms",
+    "calibration_frame_count"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": { "const": "1" },
+    "export_format": { "enum": ["onnx", "coreml"] },
+    "precision": { "enum": ["fp32", "fp16", "int8"] },
+    "compression_method": { "enum": ["none", "fp16_conversion", "ptq_static"] },
+    "quantization_mode": { "enum": ["none", "float16", "qdq_int8_per_channel"] },
+    "export_runtime": { "type": "string", "examples": ["onnxruntime-1.32.0-cpu"] },
+    "benchmark_device": { "type": "string", "examples": ["worker-host-linux-x86_64"] },
+    "input_shape": { "type": "string", "examples": ["1x3x640x640"] },
+    "iterations": { "type": "integer", "minimum": 1 },
+    "artifact_size_mb": { "type": "number", "exclusiveMinimum": 0 },
+    "load_time_ms": { "type": "number", "minimum": 0 },
+    "cold_latency_ms": { "type": "number", "minimum": 0 },
+    "warm_latency_p50_ms": { "type": "number", "minimum": 0 },
+    "warm_latency_p95_ms": { "type": "number", "minimum": 0 },
+    "calibration_dataset_version_id": { "type": "string" },
+    "calibration_frame_count": { "type": "integer", "minimum": 0 },
+    "mAP50": {
+      "description": "Measured on the validation split of the dataset version; absent when it has none.",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    }
+  }
+}

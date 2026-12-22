@@ -6,6 +6,7 @@ Public and cross-component contracts live here:
 - `training_job.schema.json`
 - `inference_response.schema.json`
 - `metrics.schema.json`
+- `mobile_benchmark_summary.schema.json`
 
 Contracts must be updated when public JSON or worker payloads change.
 

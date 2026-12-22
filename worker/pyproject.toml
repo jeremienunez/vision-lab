@@ -24,6 +24,8 @@ dependencies = [
 
 [project.optional-dependencies]
 ml = [
+  "onnx>=1.18,<2",
+  "onnxruntime>=1.22,<2",
   "torch>=2.7,<3",
   "torchvision>=0.22,<1",
   "ultralytics>=8.3,<9",
