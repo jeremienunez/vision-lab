@@ -1,6 +1,6 @@
 use perception_domain::{
-    ArtifactId, DatasetId, DatasetStatus, DomainError, ExportStatus, ImageDimensions, ModelStatus,
-    NormalizedBbox, TrainingHyperparameters, TrainingJobStatus,
+    ArtifactId, DatasetId, DatasetStatus, DomainError, ExportPrecision, ExportStatus,
+    ImageDimensions, ModelStatus, NormalizedBbox, TrainingHyperparameters, TrainingJobStatus,
 };
 
 #[test]
@@ -76,6 +76,16 @@ fn model_status_transitions_are_guarded() {
     assert_eq!(
         ModelStatus::Archived.transition_to(ModelStatus::Promoted),
         Err(DomainError::InvalidStatusTransition)
+    );
+}
+
+#[test]
+fn export_precision_parses_supported_values_only() {
+    assert_eq!(ExportPrecision::parse(" INT8 "), Ok(ExportPrecision::Int8));
+    assert_eq!(ExportPrecision::Fp16.as_str(), "fp16");
+    assert_eq!(
+        ExportPrecision::parse("int4"),
+        Err(DomainError::InvalidExportPrecision)
     );
 }
 

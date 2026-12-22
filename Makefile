@@ -9,7 +9,7 @@ ALLOY_PORT ?= $(if $(PERCEPTIONLAB_ALLOY_PORT),$(PERCEPTIONLAB_ALLOY_PORT),12345
 ALLOY_URL ?= http://127.0.0.1:$(ALLOY_PORT)
 PERCEPTIONLAB_API_BASE_URL ?= $(API_URL)
 
-.PHONY: help up infra api api-real web worker-once worker-yolo-once seed smoke down ps logs logs-api logs-loki loki-ready loki-query alloy-ready quality
+.PHONY: help up infra api api-real web worker-once worker-yolo-once calibration-build worker-export-once seed smoke smoke-p0 down ps logs logs-api logs-loki loki-ready loki-query alloy-ready quality
 
 help:
 	@printf "PerceptionLab local commands\n"
@@ -20,8 +20,11 @@ help:
 	@printf "  make web          Start the React/Vite operations dashboard\n"
 	@printf "  make worker-once  Process one queued training job from PostgreSQL\n"
 	@printf "  make worker-yolo-once  Process one queued YOLO fine-tune job\n"
+	@printf "  make calibration-build VERSION=<dataset_version_id>  Build the INT8 calibration dataset\n"
+	@printf "  make worker-export-once  Convert one queued model export\n"
 	@printf "  make seed         Seed the running API with the configured demo dataset\n"
 	@printf "  make smoke        Run the product object-recognition smoke flow\n"
+	@printf "  make smoke-p0     Run upload, training, export, and inference for real on CPU\n"
 	@printf "  make loki-ready   Check Loki readiness\n"
 	@printf "  make loki-query   Query Loki labels\n"
 	@printf "  make logs         Follow all Docker Compose logs\n"
@@ -45,16 +48,25 @@ web:
 	PERCEPTIONLAB_API_BASE_URL=$(PERCEPTIONLAB_API_BASE_URL) npm run web:dev
 
 worker-once:
-	cd worker && PERCEPTIONLAB_DATABASE_URL=$${PERCEPTIONLAB_DATABASE_URL:-postgres://perceptionlab:perceptionlab@127.0.0.1:55432/perceptionlab} PERCEPTIONLAB_ARTIFACT_ROOT=$${PERCEPTIONLAB_ARTIFACT_ROOT:-/media/jerem/ubuntu1/perceptionlab/artifacts} UV_CACHE_DIR=../.perceptionlab/cache/uv uv run perception-worker process-once --repository-backend postgres --trainer tiny_torch
+	cd worker && PERCEPTIONLAB_DATABASE_URL=$${PERCEPTIONLAB_DATABASE_URL:-postgres://perceptionlab:perceptionlab@127.0.0.1:55432/perceptionlab} PERCEPTIONLAB_ARTIFACT_ROOT=$${PERCEPTIONLAB_ARTIFACT_ROOT:-$(CURDIR)/.perceptionlab/artifacts} UV_CACHE_DIR=../.perceptionlab/cache/uv uv run perception-worker process-once --repository-backend postgres --trainer tiny_torch
 
 worker-yolo-once:
-	cd worker && PERCEPTIONLAB_DATABASE_URL=$${PERCEPTIONLAB_DATABASE_URL:-postgres://perceptionlab:perceptionlab@127.0.0.1:55432/perceptionlab} PERCEPTIONLAB_ARTIFACT_ROOT=$${PERCEPTIONLAB_ARTIFACT_ROOT:-/media/jerem/ubuntu1/perceptionlab/artifacts} UV_CACHE_DIR=../.perceptionlab/cache/uv uv run --extra ml perception-worker process-once --repository-backend postgres --trainer yolo_finetune
+	cd worker && PERCEPTIONLAB_DATABASE_URL=$${PERCEPTIONLAB_DATABASE_URL:-postgres://perceptionlab:perceptionlab@127.0.0.1:55432/perceptionlab} PERCEPTIONLAB_ARTIFACT_ROOT=$${PERCEPTIONLAB_ARTIFACT_ROOT:-$(CURDIR)/.perceptionlab/artifacts} UV_CACHE_DIR=../.perceptionlab/cache/uv uv run --extra ml perception-worker process-once --repository-backend postgres --trainer yolo_finetune
+
+calibration-build:
+	cd worker && PERCEPTIONLAB_DATABASE_URL=$${PERCEPTIONLAB_DATABASE_URL:-postgres://perceptionlab:perceptionlab@127.0.0.1:55432/perceptionlab} PERCEPTIONLAB_CALIBRATION_ROOT=$${PERCEPTIONLAB_CALIBRATION_ROOT:-$(CURDIR)/.perceptionlab/calibration} UV_CACHE_DIR=../.perceptionlab/cache/uv uv run --extra ml perception-worker calibration-build --dataset-version-id "$(VERSION)"
+
+worker-export-once:
+	cd worker && PERCEPTIONLAB_DATABASE_URL=$${PERCEPTIONLAB_DATABASE_URL:-postgres://perceptionlab:perceptionlab@127.0.0.1:55432/perceptionlab} PERCEPTIONLAB_ARTIFACT_ROOT=$${PERCEPTIONLAB_ARTIFACT_ROOT:-$(CURDIR)/.perceptionlab/artifacts} PERCEPTIONLAB_CALIBRATION_ROOT=$${PERCEPTIONLAB_CALIBRATION_ROOT:-$(CURDIR)/.perceptionlab/calibration} UV_CACHE_DIR=../.perceptionlab/cache/uv uv run --extra ml perception-worker process-export-once
 
 seed:
 	PERCEPTIONLAB_API_BASE_URL=$(API_URL) node scripts/seed-demo-dataset.mjs
 
 smoke:
 	PERCEPTIONLAB_API_BASE_URL=$(API_URL) npm run demo:fire
+
+smoke-p0:
+	PERCEPTIONLAB_DATABASE_URL=$${PERCEPTIONLAB_DATABASE_URL:-postgres://perceptionlab:perceptionlab@127.0.0.1:55432/perceptionlab} npm run smoke:p0
 
 down:
 	$(COMPOSE) down

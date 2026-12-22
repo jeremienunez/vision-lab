@@ -1,0 +1,109 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UV_VERSION: "0.11.32"
+  # Matches rust-version in api/Cargo.toml.
+  RUST_VERSION: "1.94"
+  PERCEPTIONLAB_DATABASE_URL: postgres://perceptionlab:perceptionlab@127.0.0.1:5432/perceptionlab
+
+jobs:
+  web-and-contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run validate:docs
+      - run: npm run validate:openapi
+      - run: npm run validate:seed
+      - run: npm run validate:bdd
+      - run: npm run validate:bdd-runner
+      - run: npm run validate:conventions
+      - run: npm run validate:p0-bootstrap
+      - run: npm run validate:migrations
+      - run: npm run bdd:smoke
+      - run: npm run web:build
+      - run: npm run lint:architecture
+
+  api:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services: &postgres
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: perceptionlab
+          POSTGRES_USER: perceptionlab
+          POSTGRES_PASSWORD: perceptionlab
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U perceptionlab -d perceptionlab"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: api
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install "$RUST_VERSION" --profile minimal --component rustfmt
+      - run: rustup override set "$RUST_VERSION"
+      - run: cargo fmt --all --check
+      - name: Test, including the PostgreSQL repositories
+        run: cargo test --workspace --locked -- --include-ignored
+
+  worker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services: *postgres
+    defaults:
+      run:
+        working-directory: worker
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: pipx install "uv==$UV_VERSION"
+      - run: uv sync --locked --extra ml --group dev
+      - run: uv run --extra ml ruff check .
+      - run: uv run --extra ml mypy perception_worker tests
+      - run: uv run --extra ml pytest
+
+  p0-flow:
+    name: P0 flow (upload to inference)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    services: *postgres
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: pipx install "uv==$UV_VERSION"
+      - run: rustup toolchain install "$RUST_VERSION" --profile minimal
+      - run: rustup override set "$RUST_VERSION"
+      - run: npm run smoke:p0

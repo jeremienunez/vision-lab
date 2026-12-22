@@ -37,8 +37,7 @@ fn protected_router() -> Router {
 }
 
 fn app_with_api_key(key: &str) -> Router {
-    let app =
-        perception_http::router_with_dataset_repository(Arc::new(AuthDatasetRepository));
+    let app = perception_http::router_with_dataset_repository(Arc::new(AuthDatasetRepository));
 
     perception_http::with_optional_api_key_auth(
         app,
@@ -143,8 +142,7 @@ async fn configured_api_key_auth_allows_matching_key_for_dataset_routes() {
 
 #[tokio::test]
 async fn disabled_api_key_auth_allows_protected_routes_without_key() {
-    let app =
-        perception_http::router_with_dataset_repository(Arc::new(AuthDatasetRepository));
+    let app = perception_http::router_with_dataset_repository(Arc::new(AuthDatasetRepository));
     let app = perception_http::with_optional_api_key_auth(
         app,
         perception_http::ApiKeyAuthConfig::disabled(),

@@ -507,7 +507,7 @@
       "post": {
         "operationId": "exportModel",
         "tags": ["Exports"],
-        "summary": "Create a model export.",
+        "summary": "Queue a model export for the worker.",
         "parameters": [{ "$ref": "#/components/parameters/ModelId" }],
         "requestBody": {
           "required": true,
@@ -728,7 +728,7 @@
         "required": ["status", "dependencies"],
         "additionalProperties": false,
         "properties": {
-          "status": { "type": "string", "example": "healthy" },
+          "status": { "type": "string", "enum": ["healthy", "degraded"], "example": "healthy" },
           "dependencies": { "$ref": "#/components/schemas/HealthDependencies" }
         }
       },
@@ -737,9 +737,9 @@
         "required": ["database", "storage", "queue"],
         "additionalProperties": false,
         "properties": {
-          "database": { "type": "string" },
-          "storage": { "type": "string" },
-          "queue": { "type": "string" }
+          "database": { "type": "string", "enum": ["ready", "unavailable", "not_configured"] },
+          "storage": { "type": "string", "enum": ["ready", "unavailable", "not_configured"] },
+          "queue": { "type": "string", "enum": ["ready", "unavailable", "not_configured"] }
         }
       },
       "CreateDatasetRequest": {
@@ -963,14 +963,16 @@
       },
       "TrainingJobResponse": {
         "type": "object",
-        "required": ["id", "dataset_version_id", "model_family", "base_model", "status"],
+        "required": ["id", "dataset_version_id", "model_family", "base_model", "status", "hyperparameters", "error_message"],
         "additionalProperties": false,
         "properties": {
           "id": { "type": "string" },
           "dataset_version_id": { "type": "string" },
           "model_family": { "type": "string" },
           "base_model": { "type": ["string", "null"] },
-          "status": { "type": "string" }
+          "status": { "type": "string" },
+          "hyperparameters": { "$ref": "#/components/schemas/TrainingHyperparametersRequest" },
+          "error_message": { "type": ["string", "null"] }
         }
       },
       "ListTrainingJobsResponse": {
@@ -1180,20 +1182,30 @@
         "required": ["format"],
         "additionalProperties": false,
         "properties": {
-          "format": { "type": "string", "enum": ["onnx", "coreml"] }
+          "format": { "type": "string", "enum": ["onnx", "coreml"] },
+          "precision": { "type": "string", "enum": ["fp32", "fp16", "int8"], "default": "fp32" }
         }
       },
       "ModelExportResponse": {
         "type": "object",
-        "required": ["id", "model_id", "format", "artifact_uri", "status", "error_message"],
+        "required": ["id", "model_id", "format", "precision", "artifact_uri", "status", "error_message", "benchmark_summary"],
         "additionalProperties": false,
         "properties": {
           "id": { "type": "string" },
           "model_id": { "type": "string" },
           "format": { "type": "string" },
-          "artifact_uri": { "type": ["string", "null"] },
-          "status": { "type": "string" },
-          "error_message": { "type": ["string", "null"] }
+          "precision": { "type": "string", "enum": ["fp32", "fp16", "int8"] },
+          "artifact_uri": {
+            "type": ["string", "null"],
+            "description": "Null until the worker has written the artifact."
+          },
+          "status": { "type": "string", "enum": ["queued", "running", "succeeded", "failed"] },
+          "error_message": { "type": ["string", "null"] },
+          "benchmark_summary": {
+            "type": "object",
+            "description": "Flattened mobile_benchmark_summary.schema.json, empty until the export succeeds.",
+            "additionalProperties": { "type": "string" }
+          }
         }
       },
       "ListModelExportsResponse": {

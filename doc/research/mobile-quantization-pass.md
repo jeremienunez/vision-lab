@@ -12,6 +12,12 @@ camera frame -> mobile model inference -> detections -> overlay -> stable latenc
 
 This pass sits after baseline training and before mobile/live deployment. It also feeds back into the experimental fine-tuning pass because the best training-time model is not always the best deployable model.
 
+## Current State
+
+Implemented in the worker, for ONNX: Q0 (FP32 and FP16 baseline) and Q2 (static INT8 quantization with calibration frames). `process-export-once` measures artifact size, load time, latency, and mAP50 on the validation split. See "Model Exports And Mobile Compression" in the README.
+
+Not implemented: Q1 (CoreML), Q3 to Q6, live-camera frames in the calibration dataset, and any measurement on a phone. The CLI below stays a proposal for QAT and distillation.
+
 ## Technique Reminder
 
 The technique you were thinking of is most likely **teacher-student distillation**, often combined with **quantization-aware training**.

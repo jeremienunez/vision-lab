@@ -1,9 +1,9 @@
 use std::{collections::BTreeMap, path::Path};
 
 use perception_app::{
-    DatasetDraft, DatasetRepository, DatasetVersionDraft, DatasetVersionRepository, ModelDraft,
-    ModelRepository, TaskType, TrainingJobDraft, TrainingJobRepository, TrainingMetricDraft,
-    TrainingMetricRepository,
+    DatasetDraft, DatasetRepository, DatasetVersionDraft, DatasetVersionMembers,
+    DatasetVersionRepository, ModelDraft, ModelRepository, TaskType, TrainingJobDraft,
+    TrainingJobRepository, TrainingMetricDraft, TrainingMetricRepository,
 };
 use perception_domain::{
     DatasetId, DatasetStatus, DatasetVersionId, ModelId, ModelStatus, TrainingHyperparameters,
@@ -259,7 +259,10 @@ async fn create_dataset_version(pool: &sqlx::PgPool) -> DatasetVersionDraft {
         .expect("dataset is created");
 
     version_repository
-        .create(version_fixture(dataset.id))
+        .create(
+            version_fixture(dataset.id),
+            DatasetVersionMembers::default(),
+        )
         .await
         .expect("version is created")
 }

@@ -1,9 +1,9 @@
 use std::collections::BTreeMap;
 
 use perception_domain::{
-    AnnotationId, DatasetId, DatasetStatus, DatasetVersionId, ExportStatus, InferenceRunId,
-    ModelExportId, ModelId, ModelStatus, NormalizedBbox, SampleId, TrainingHyperparameters,
-    TrainingJobId, TrainingJobStatus, TrainingMetricId,
+    AnnotationId, DatasetId, DatasetStatus, DatasetVersionId, ExportPrecision, ExportStatus,
+    InferenceRunId, ModelExportId, ModelId, ModelStatus, NormalizedBbox, SampleId,
+    TrainingHyperparameters, TrainingJobId, TrainingJobStatus, TrainingMetricId,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -70,6 +70,36 @@ pub struct DatasetVersionDraft {
     pub classes_snapshot: Vec<String>,
     pub split_config: BTreeMap<String, String>,
     pub created_by: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DatasetSplit {
+    Train,
+    Validation,
+    Test,
+}
+
+impl DatasetSplit {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Train => "train",
+            Self::Validation => "validation",
+            Self::Test => "test",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DatasetVersionSample {
+    pub sample_id: SampleId,
+    pub split: DatasetSplit,
+}
+
+/// Samples and annotations frozen into a dataset version when it is created.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DatasetVersionMembers {
+    pub samples: Vec<DatasetVersionSample>,
+    pub annotation_ids: Vec<AnnotationId>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -141,9 +171,11 @@ pub struct ModelExportDraft {
     pub id: ModelExportId,
     pub model_id: ModelId,
     pub format: String,
+    pub precision: ExportPrecision,
     pub artifact_uri: Option<String>,
     pub status: ExportStatus,
     pub error_message: Option<String>,
+    pub benchmark_summary: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]

@@ -32,14 +32,15 @@ The portfolio signal is explicit: this is not a model demo, it is ML infrastruct
 - Dataset creation and listing.
 - Image upload with validation and metadata storage.
 - Bounding-box annotation management.
-- Immutable dataset versions.
+- Immutable dataset versions: each version freezes its samples, annotations, and split assignment.
 - Configurable train/validation/test splits for dataset versions.
 - Async training job creation and queueing.
 - Training job lifecycle transitions.
 - Training metrics persistence and `GET /training-jobs/{job_id}/metrics`.
 - Model registry use cases and `GET /models` / `GET /models/{model_id}`.
 - Multipart model inference contract at `POST /models/{model_id}/infer`.
-- Model comparison, promotion, and ONNX/CoreML export endpoints.
+- Model comparison, promotion, and export endpoints.
+- ONNX exports converted by the Python worker in FP32, FP16, or calibrated INT8, each with a measured size, latency, and mAP50. CoreML conversion is not implemented yet: such a request ends as `failed` with an explicit message.
 - Hugging Face dataset ingestion into local `images/`, `labels/`, and `manifest.json`.
 - Python worker contracts, fake trainer, and tiny deterministic PyTorch trainer.
 - Docker Compose stack for the Rust API, PostgreSQL schema bootstrap, and local Loki observability.
@@ -55,6 +56,7 @@ The portfolio signal is explicit: this is not a model demo, it is ML infrastruct
 - `doc/` - product, architecture, QA, sprint, demo, and reference documentation.
 - `qa/` - Gherkin features, executable smoke steps, future full-stack step definitions, support utilities, and fixtures.
 - `scripts/` - local automation used by hooks and quality gates.
+- `.github/workflows/` - CI running the same checks, the PostgreSQL tests, and the P0 flow smoke.
 - `tests/` - policy, unit, integration, and contract tests.
 - `.githooks/` - versioned Git hooks.
 
@@ -90,12 +92,15 @@ cd worker && UV_CACHE_DIR=../.perceptionlab/cache/uv uv run ruff check .
 cd worker && UV_CACHE_DIR=../.perceptionlab/cache/uv uv run mypy perception_worker tests
 ```
 
-Current generated local paths on this Ubuntu filesystem are:
+The generated `.env.local` holds absolute paths inside the clone:
 
-- `PERCEPTIONLAB_PROJECT_ROOT=/home/jerem/vision-lab`
-- `PERCEPTIONLAB_DATA_ROOT=/media/jerem/ubuntu1/perceptionlab/datasets`
-- `PERCEPTIONLAB_STORAGE_ROOT=/media/jerem/ubuntu1/perceptionlab/storage`
-- `PERCEPTIONLAB_ARTIFACT_ROOT=/media/jerem/ubuntu1/perceptionlab/artifacts`
+- `PERCEPTIONLAB_PROJECT_ROOT=<clone>`
+- `PERCEPTIONLAB_DATA_ROOT=<clone>/datasets`
+- `PERCEPTIONLAB_STORAGE_ROOT=<clone>/.perceptionlab/storage`
+- `PERCEPTIONLAB_ARTIFACT_ROOT=<clone>/.perceptionlab/artifacts`
+- `PERCEPTIONLAB_CALIBRATION_ROOT=<clone>/.perceptionlab/calibration`
+
+Edit them to move datasets and artifacts to another disk. Nothing loads this file on its own: source it with `set -a; . ./.env.local; set +a`.
 
 Run the Rust API directly:
 
@@ -125,6 +130,17 @@ curl -H 'x-api-key: local-secret' http://127.0.0.1:8080/datasets
 ```
 
 The local CLI, seed script, product fire smoke, and inference benchmark read `PERCEPTIONLAB_API_KEY` automatically. In CI, inject it as a secret environment variable and do not commit it to `.env.local`.
+
+## Prove The Whole Flow
+
+One command runs the product flow for real, on CPU. It leaves a dataset, a job, and a model in the PostgreSQL database it uses, and refuses to start when that database has queued training jobs:
+
+```bash
+make infra
+make smoke-p0
+```
+
+It starts the API, uploads generated images, freezes a dataset version, trains a YOLO nano detector for one epoch, reads its metrics, exports it to ONNX in FP32, FP16, and INT8, and runs inference with the trained weights. The detector starts from random weights, so no download is needed and its accuracy means nothing: the smoke proves the pipeline, not the model. Without Docker, point `PERCEPTIONLAB_DATABASE_URL` at any throwaway UTF-8 PostgreSQL database and run `npm run smoke:p0`.
 
 ## Operations Dashboard
 
@@ -156,7 +172,9 @@ The dashboard includes a single-image inference lab at `/inference`. Select a re
 
 The dashboard camera lab at `/camera` requests camera access explicitly, supports manual frame inference, and can run a bounded interval loop while keeping only one inference request in flight.
 
-Next portfolio work after this frontend slice is job-level training logs, a read-only experiment comparison table, and the mobile quantization/calibration pass.
+The dashboard experiment table at `/experiments` compares every registered model with its exported variants: training setup, precision, compression method, mAP50 and its change against the FP32 export, artifact size, and latency on the worker host.
+
+Next portfolio work is job-level training logs, CoreML conversion, and a benchmark on a real phone.
 
 Run only the dashboard when the API is already available:
 
@@ -179,7 +197,7 @@ Run the API directly against a local PostgreSQL database:
 ```bash
 PERCEPTIONLAB_REPOSITORY_BACKEND=postgres \
 PERCEPTIONLAB_DATABASE_URL=postgres://perceptionlab:perceptionlab@127.0.0.1:55432/perceptionlab \
-PERCEPTIONLAB_MIGRATIONS_ROOT=/home/jerem/vision-lab/api/migrations \
+PERCEPTIONLAB_MIGRATIONS_ROOT="$PWD/api/migrations" \
 PERCEPTIONLAB_API_ADDR=127.0.0.1:8080 \
 cargo run --manifest-path api/Cargo.toml -p perception_api
 ```
@@ -192,7 +210,7 @@ Run the full local smoke that proves the product inference path can execute an o
 npm run demo:fire
 ```
 
-The default smoke uses the deterministic local inference adapter so the product path stays fast and reproducible in CI.
+The default smoke uses the deterministic local inference adapter: its detections are fixed demo boxes, not predictions, so the product path stays fast and reproducible in CI.
 
 Use a captured phone or webcam image instead of the bundled seed image:
 
@@ -238,7 +256,7 @@ and run the API on the host so it can shell through the Python worker environmen
 make api-real
 ```
 
-Process one queued YOLO fine-tuning job and register the produced `best.pt` model:
+Process one queued YOLO fine-tuning job and register the produced `best.pt` model. The worker reads the uploaded images from the storage root, so upload them through `make api-real`: the API in Docker Compose keeps its files in a container volume that the host worker cannot read.
 
 ```bash
 make worker-yolo-once
@@ -263,10 +281,10 @@ with `data.yaml`, `images/<split>`, and `labels/<split>`, then ingest it:
 
 ```bash
 cd worker
-PERCEPTIONLAB_DATA_ROOT=/media/jerem/ubuntu1/perceptionlab/datasets \
+PERCEPTIONLAB_DATA_ROOT=/path/to/perceptionlab-data/datasets \
 UV_CACHE_DIR=../.perceptionlab/cache/uv \
 uv run perception-worker ingest-yolo \
-  /media/jerem/ubuntu1/perceptionlab/raw/phone-remote-yolo \
+  /path/to/perceptionlab-data/raw/phone-remote-yolo \
   --target-name phone-remote-mix \
   --classes phone,remote,person,laptop,mouse,keyboard \
   --split train
@@ -275,7 +293,7 @@ uv run perception-worker ingest-yolo \
 Push the generated manifest into the running API, then process the queued fine-tune job:
 
 ```bash
-PERCEPTIONLAB_SEED_DATASET_ROOT=/media/jerem/ubuntu1/perceptionlab/datasets/phone-remote-mix make seed
+PERCEPTIONLAB_SEED_DATASET_ROOT=/path/to/perceptionlab-data/datasets/phone-remote-mix make seed
 make worker-yolo-once
 ```
 
@@ -287,7 +305,7 @@ Download a bounded CPPE-5 object-detection subset from Hugging Face into the con
 set -a
 . ./.env.local
 set +a
-export HF_HOME=/media/jerem/ubuntu1/perceptionlab/cache/huggingface
+export HF_HOME=/path/to/perceptionlab-data/cache/huggingface
 export HF_HUB_CACHE=$HF_HOME/hub
 export HF_DATASETS_CACHE=$HF_HOME/datasets
 
@@ -304,7 +322,7 @@ Push the downloaded manifest into a running API:
 
 ```bash
 PERCEPTIONLAB_API_BASE_URL=http://127.0.0.1:8080 \
-PERCEPTIONLAB_SEED_DATASET_ROOT=/media/jerem/ubuntu1/perceptionlab/datasets/cppe5-mvp-40 \
+PERCEPTIONLAB_SEED_DATASET_ROOT=/path/to/perceptionlab-data/datasets/cppe5-mvp-40 \
 node scripts/seed-demo-dataset.mjs
 ```
 
@@ -319,7 +337,7 @@ Or run it manually:
 ```bash
 cd worker
 PERCEPTIONLAB_DATABASE_URL=postgres://perceptionlab:perceptionlab@127.0.0.1:55432/perceptionlab \
-PERCEPTIONLAB_ARTIFACT_ROOT=/media/jerem/ubuntu1/perceptionlab/artifacts \
+PERCEPTIONLAB_ARTIFACT_ROOT=/path/to/perceptionlab-data/artifacts \
 UV_CACHE_DIR=../.perceptionlab/cache/uv uv run perception-worker process-once \
   --repository-backend postgres \
   --trainer tiny_torch
@@ -384,7 +402,7 @@ Process one queued job with the Python worker:
 ```bash
 cd worker
 PERCEPTIONLAB_DATABASE_URL=postgres://perceptionlab:perceptionlab@127.0.0.1:55432/perceptionlab \
-PERCEPTIONLAB_ARTIFACT_ROOT=/media/jerem/ubuntu1/perceptionlab/artifacts \
+PERCEPTIONLAB_ARTIFACT_ROOT=/path/to/perceptionlab-data/artifacts \
 UV_CACHE_DIR=../.perceptionlab/cache/uv uv run perception-worker process-once \
   --repository-backend postgres \
   --trainer tiny_torch
@@ -416,7 +434,8 @@ curl -sS -X POST http://127.0.0.1:8080/models \
 curl -sS http://127.0.0.1:8080/models
 curl -sS -X POST http://127.0.0.1:8080/models/<model_id>/exports \
   -H 'content-type: application/json' \
-  -d '{"format": "coreml"}'
+  -d '{"format": "onnx"}'
+make worker-export-once
 curl -sS -X POST http://127.0.0.1:8080/models/compare \
   -H 'content-type: application/json' \
   -d '{
@@ -428,6 +447,38 @@ curl -sS -X POST http://127.0.0.1:8080/models/<model_id>/infer \
   -F 'confidence_threshold=0.25' \
   -F 'image=@<image.jpg>;type=image/jpeg'
 ```
+
+## Model Exports And Mobile Compression
+
+`POST /models/{model_id}/exports` queues an export and answers with status `queued`. The Python worker converts the artifact, benchmarks it, and moves the export to `succeeded` or `failed` with a readable error:
+
+```bash
+curl -sS -X POST http://127.0.0.1:8080/models/<model_id>/exports \
+  -H 'content-type: application/json' \
+  -d '{"format": "onnx", "precision": "fp16"}'
+make worker-export-once
+curl -sS http://127.0.0.1:8080/models/<model_id>/exports
+```
+
+| Precision | Method | Needs |
+| --- | --- | --- |
+| `fp32` (default) | plain ONNX graph | nothing |
+| `fp16` | FP16 weights and compute, FP32 inputs and outputs | nothing |
+| `int8` | static post-training quantization of the weighted layers | a YOLO model and a calibration dataset |
+
+INT8 needs representative frames. Build them from the dataset version the model was trained on, then check them:
+
+```bash
+make calibration-build VERSION=<dataset_version_id>
+cd worker && UV_CACHE_DIR=../.perceptionlab/cache/uv uv run --extra ml perception-worker \
+  calibration-validate ../.perceptionlab/calibration/<dataset_version_id> --min-frames 100
+```
+
+A calibration dataset lives in `.perceptionlab/calibration/<dataset_version_id>/` as `calibration.json` plus `images/`. It holds train and validation frames only. Validation fails on missing, altered, unreadable, or test-split frames, and warns below 100 frames or when a class is missing.
+
+Each succeeded export carries a benchmark summary, described by [contracts/mobile_benchmark_summary.schema.json](contracts/mobile_benchmark_summary.schema.json). The same values are merged in the model `metrics_summary` under `<format>_<precision>.<field>`, for example `onnx_int8.artifact_size_mb`, so `POST /models/compare` can rank models on them. Latencies are measured with ONNX Runtime on the worker host CPU, not on a phone. mAP50 is measured on the validation split and left out when the version has none.
+
+An `artifact_uri` that points to no file ends as a failed export, so export a model registered by the worker. Exports, like training jobs, need the PostgreSQL backend: with the transient backend they stay `queued`. Exporting a YOLO model also reads the images of its dataset version, so the worker needs access to the API storage root.
 
 ## Simple CLI
 
@@ -453,7 +504,7 @@ Keep the Hugging Face token in local environment only:
 
 ```bash
 HF_TOKEN=<redacted>
-PERCEPTIONLAB_DATA_ROOT=/media/jerem/ubuntu1/perceptionlab/datasets
+PERCEPTIONLAB_DATA_ROOT=/path/to/perceptionlab-data/datasets
 ```
 
 Materialize a small external dataset slice through the worker:

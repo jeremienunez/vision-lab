@@ -115,7 +115,12 @@ impl ComparisonDirection {
 }
 
 fn comparison_direction(metric_name: &str) -> ComparisonDirection {
-    if metric_name.to_ascii_lowercase().contains("loss") {
+    let metric_name = metric_name.to_ascii_lowercase();
+
+    if ["loss", "latency", "load_time", "size"]
+        .iter()
+        .any(|cost| metric_name.contains(cost))
+    {
         ComparisonDirection::LowerIsBetter
     } else {
         ComparisonDirection::HigherIsBetter

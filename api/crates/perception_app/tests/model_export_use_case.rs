@@ -6,7 +6,8 @@ use perception_app::{
     ModelExportRepository, ModelRepository, UseCaseError,
 };
 use perception_domain::{
-    DatasetVersionId, ExportStatus, ModelExportId, ModelId, ModelStatus, TrainingJobId,
+    DatasetVersionId, ExportPrecision, ExportStatus, ModelExportId, ModelId, ModelStatus,
+    TrainingJobId,
 };
 
 #[derive(Default)]
@@ -98,7 +99,7 @@ fn model_fixture(status: ModelStatus) -> ModelDraft {
 }
 
 #[tokio::test]
-async fn export_model_creates_succeeded_onnx_export_for_existing_model() {
+async fn export_model_queues_onnx_export_for_the_worker() {
     let models = InMemoryModelRepository::default();
     let exports = InMemoryModelExportRepository::default();
     let model = models
@@ -110,6 +111,7 @@ async fn export_model_creates_succeeded_onnx_export_for_existing_model() {
         .execute(ExportModelCommand {
             model_id: model.id,
             format: "onnx".to_owned(),
+            precision: "fp32".to_owned(),
         })
         .await
         .expect("model export is created");
@@ -117,11 +119,9 @@ async fn export_model_creates_succeeded_onnx_export_for_existing_model() {
     let _export_id: ModelExportId = export.id;
     assert_eq!(export.model_id, model.id);
     assert_eq!(export.format, "onnx");
-    assert_eq!(
-        export.artifact_uri,
-        Some("file:///tmp/model.onnx".to_owned())
-    );
-    assert_eq!(export.status, ExportStatus::Succeeded);
+    assert_eq!(export.artifact_uri, None);
+    assert_eq!(export.precision, ExportPrecision::Fp32);
+    assert_eq!(export.status, ExportStatus::Queued);
     assert_eq!(export.error_message, None);
 
     let listed = ListModelExportsUseCase::new(&models, &exports)
@@ -145,6 +145,7 @@ async fn export_model_rejects_unsupported_format() {
         .execute(ExportModelCommand {
             model_id: model.id,
             format: "tflite".to_owned(),
+            precision: "fp32".to_owned(),
         })
         .await;
 
@@ -155,7 +156,7 @@ async fn export_model_rejects_unsupported_format() {
 }
 
 #[tokio::test]
-async fn export_model_creates_succeeded_coreml_export_for_existing_model() {
+async fn export_model_queues_coreml_export_for_the_worker() {
     let models = InMemoryModelRepository::default();
     let exports = InMemoryModelExportRepository::default();
     let model = models
@@ -167,17 +168,16 @@ async fn export_model_creates_succeeded_coreml_export_for_existing_model() {
         .execute(ExportModelCommand {
             model_id: model.id,
             format: "coreml".to_owned(),
+            precision: "fp32".to_owned(),
         })
         .await
         .expect("model export is created");
 
     assert_eq!(export.model_id, model.id);
     assert_eq!(export.format, "coreml");
-    assert_eq!(
-        export.artifact_uri,
-        Some("file:///tmp/model.mlpackage".to_owned())
-    );
-    assert_eq!(export.status, ExportStatus::Succeeded);
+    assert_eq!(export.artifact_uri, None);
+    assert_eq!(export.precision, ExportPrecision::Fp32);
+    assert_eq!(export.status, ExportStatus::Queued);
     assert_eq!(export.error_message, None);
 }
 
@@ -194,6 +194,7 @@ async fn export_model_rejects_archived_model() {
         .execute(ExportModelCommand {
             model_id: model.id,
             format: "onnx".to_owned(),
+            precision: "fp32".to_owned(),
         })
         .await;
 
@@ -202,5 +203,37 @@ async fn export_model_rejects_archived_model() {
         Err(UseCaseError::Validation(
             "archived model cannot be exported"
         ))
+    );
+}
+
+#[tokio::test]
+async fn export_model_validates_precision_against_format() {
+    let models = InMemoryModelRepository::default();
+    let exports = InMemoryModelExportRepository::default();
+    let model = models
+        .create(model_fixture(ModelStatus::Candidate))
+        .await
+        .expect("model is created");
+    let request = |format: &str, precision: &str| ExportModelCommand {
+        model_id: model.id,
+        format: format.to_owned(),
+        precision: precision.to_owned(),
+    };
+    let use_case = ExportModelUseCase::new(&models, &exports);
+
+    let quantized = use_case
+        .execute(request("onnx", "int8"))
+        .await
+        .expect("onnx int8 export is queued");
+    assert_eq!(quantized.precision, ExportPrecision::Int8);
+    assert_eq!(
+        use_case.execute(request("onnx", "int4")).await,
+        Err(UseCaseError::Validation(
+            "unsupported model export precision"
+        ))
+    );
+    assert_eq!(
+        use_case.execute(request("coreml", "int8")).await,
+        Err(UseCaseError::Validation("int8 export requires onnx format"))
     );
 }

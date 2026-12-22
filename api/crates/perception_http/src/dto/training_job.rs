@@ -1,3 +1,4 @@
+use perception_domain::TrainingHyperparameters;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Deserialize)]
@@ -29,6 +30,8 @@ pub struct TrainingJobResponse {
     pub model_family: String,
     pub base_model: Option<String>,
     pub status: &'static str,
+    pub hyperparameters: TrainingHyperparameters,
+    pub error_message: Option<String>,
 }
 
 #[derive(Debug, Serialize)]

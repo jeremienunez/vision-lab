@@ -3,8 +3,9 @@ use std::{collections::BTreeMap, sync::Mutex};
 use async_trait::async_trait;
 use perception_app::{
     AnnotationDraft, AnnotationRepository, CreateDatasetVersionCommand,
-    CreateDatasetVersionUseCase, DatasetDraft, DatasetRepository, DatasetVersionDraft,
-    DatasetVersionRepository, SampleDraft, SampleRepository, TaskType, UseCaseError,
+    CreateDatasetVersionUseCase, DatasetDraft, DatasetRepository, DatasetSplit,
+    DatasetVersionDraft, DatasetVersionMembers, DatasetVersionRepository, DatasetVersionSample,
+    SampleDraft, SampleRepository, TaskType, UseCaseError,
 };
 use perception_domain::{AnnotationId, DatasetId, DatasetStatus, DatasetVersionId, SampleId};
 
@@ -129,6 +130,7 @@ impl AnnotationRepository for InMemoryAnnotationRepository {
 #[derive(Default)]
 struct InMemoryDatasetVersionRepository {
     versions: Mutex<Vec<DatasetVersionDraft>>,
+    members: Mutex<Vec<DatasetVersionMembers>>,
 }
 
 #[async_trait]
@@ -136,7 +138,12 @@ impl DatasetVersionRepository for InMemoryDatasetVersionRepository {
     async fn create(
         &self,
         version: DatasetVersionDraft,
+        members: DatasetVersionMembers,
     ) -> Result<DatasetVersionDraft, UseCaseError> {
+        self.members
+            .lock()
+            .expect("repository mutex is available")
+            .push(members);
         self.versions
             .lock()
             .expect("repository mutex is available")
@@ -213,7 +220,7 @@ async fn create_dataset_version_captures_dataset_snapshot_counts_and_classes() {
         .create(sample_fixture(dataset.id))
         .await
         .expect("sample is created");
-    annotations
+    let annotation = annotations
         .create(AnnotationDraft {
             id: AnnotationId::new(),
             sample_id: sample.id,
@@ -247,6 +254,19 @@ async fn create_dataset_version_captures_dataset_snapshot_counts_and_classes() {
     assert_eq!(version.annotation_count, 1);
     assert_eq!(version.classes_snapshot, ["cup", "book"]);
     assert_eq!(version.created_by, "local-user");
+    assert_eq!(
+        *versions
+            .members
+            .lock()
+            .expect("repository mutex is available"),
+        [DatasetVersionMembers {
+            samples: vec![DatasetVersionSample {
+                sample_id: sample.id,
+                split: DatasetSplit::Train,
+            }],
+            annotation_ids: vec![annotation.id],
+        }]
+    );
 }
 
 #[tokio::test]

@@ -11,7 +11,7 @@ pub use ids::{
     AnnotationId, ArtifactId, DatasetId, DatasetVersionId, InferenceRunId, ModelExportId, ModelId,
     SampleId, TrainingJobId, TrainingMetricId,
 };
-pub use state::{DatasetStatus, ExportStatus, ModelStatus, TrainingJobStatus};
+pub use state::{DatasetStatus, ExportPrecision, ExportStatus, ModelStatus, TrainingJobStatus};
 pub use value_objects::{ImageDimensions, NormalizedBbox, TrainingHyperparameters};
 
 pub const CRATE_NAME: &str = "perception_domain";

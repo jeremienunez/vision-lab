@@ -1,7 +1,10 @@
 use async_trait::async_trait;
 use perception_app::{ModelExportDraft, ModelExportRepository, UseCaseError};
-use perception_domain::{ExportStatus, ModelExportId, ModelId};
-use sqlx::{PgPool, Row, postgres::PgRow};
+use perception_domain::{ExportPrecision, ExportStatus, ModelExportId, ModelId};
+use serde_json::Value;
+use sqlx::{PgPool, Row, postgres::PgRow, types::Json};
+
+use crate::postgres_json_summary::string_map_from_json;
 
 pub struct PostgresModelExportRepository {
     pool: PgPool,
@@ -19,12 +22,13 @@ impl ModelExportRepository for PostgresModelExportRepository {
         sqlx::query(
             r#"
             INSERT INTO model_exports (
-                id, model_id, format, artifact_uri, status, finished_at, error_message
+                id, model_id, format, artifact_uri, status, finished_at, error_message,
+                precision, benchmark_summary
             )
             VALUES (
                 $1, $2, $3, $4, $5,
                 CASE WHEN $5 IN ('succeeded', 'failed') THEN now() ELSE NULL END,
-                $6
+                $6, $7, $8
             )
             "#,
         )
@@ -34,6 +38,8 @@ impl ModelExportRepository for PostgresModelExportRepository {
         .bind(&export.artifact_uri)
         .bind(export_status_to_str(export.status))
         .bind(&export.error_message)
+        .bind(export.precision.as_str())
+        .bind(Json(&export.benchmark_summary))
         .execute(&self.pool)
         .await
         .map_err(|_| UseCaseError::Repository("postgres model export create failed"))?;
@@ -47,7 +53,8 @@ impl ModelExportRepository for PostgresModelExportRepository {
     ) -> Result<Vec<ModelExportDraft>, UseCaseError> {
         let rows = sqlx::query(
             r#"
-            SELECT id, model_id, format, artifact_uri, status, error_message
+            SELECT id, model_id, format, artifact_uri, status, error_message,
+                   precision, benchmark_summary
             FROM model_exports
             WHERE model_id = $1
             ORDER BY created_at ASC, id ASC
@@ -66,6 +73,8 @@ fn row_to_model_export(row: PgRow) -> Result<ModelExportDraft, UseCaseError> {
     let id: uuid::Uuid = row.get("id");
     let model_id: uuid::Uuid = row.get("model_id");
     let status: String = row.get("status");
+    let precision: String = row.get("precision");
+    let benchmark_summary: Json<Value> = row.get("benchmark_summary");
 
     Ok(ModelExportDraft {
         id: ModelExportId::parse(id.to_string())
@@ -73,9 +82,14 @@ fn row_to_model_export(row: PgRow) -> Result<ModelExportDraft, UseCaseError> {
         model_id: ModelId::parse(model_id.to_string())
             .map_err(|_| UseCaseError::Repository("postgres model export model id invalid"))?,
         format: row.get("format"),
+        precision: ExportPrecision::parse(&precision)
+            .map_err(|_| UseCaseError::Repository("postgres model export precision invalid"))?,
         artifact_uri: row.get("artifact_uri"),
         status: export_status_from_str(&status)?,
         error_message: row.get("error_message"),
+        benchmark_summary: string_map_from_json(benchmark_summary.0).ok_or(
+            UseCaseError::Repository("postgres model export benchmark summary invalid"),
+        )?,
     })
 }
 

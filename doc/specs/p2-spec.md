@@ -27,7 +27,7 @@ Primary endpoints:
 Validation signals:
 
 - Invalid split percentages are rejected.
-- CoreML export returns a stored artifact URI with a CoreML extension.
+- CoreML export requests are queued; the worker reports them as failed until it can convert CoreML artifacts.
 - Model comparison returns metrics per model and identifies the best model when a comparable metric exists.
 - Promoting a model demotes or archives competing promoted models according to the selected invariant.
 

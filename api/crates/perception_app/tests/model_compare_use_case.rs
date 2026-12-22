@@ -95,6 +95,31 @@ async fn compare_models_ranks_by_highest_metric_value() {
 }
 
 #[tokio::test]
+async fn compare_models_ranks_deployment_costs_by_lowest_value() {
+    let models = InMemoryModelRepository::default();
+    let metric_name = "onnx_int8.warm_latency_p50_ms";
+    let slow = models
+        .create(model_fixture("slow", metric_name, "42.0"))
+        .await
+        .expect("model is created");
+    let fast = models
+        .create(model_fixture("fast", metric_name, "18.5"))
+        .await
+        .expect("model is created");
+
+    let comparison = CompareModelsUseCase::new(&models)
+        .execute(CompareModelsCommand {
+            model_ids: vec![slow.id, fast.id],
+            metric_name: metric_name.to_owned(),
+        })
+        .await
+        .expect("models are compared");
+
+    assert_eq!(comparison.direction, "lower_is_better");
+    assert_eq!(comparison.best_model_id, fast.id);
+}
+
+#[tokio::test]
 async fn compare_models_rejects_single_model() {
     let models = InMemoryModelRepository::default();
     let model = models

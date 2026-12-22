@@ -54,4 +54,4 @@
 - DatasetVersion: `id`, `dataset_id`, `version_name`, `sample_count`, `annotation_count`, `classes_snapshot`, `split_config`, `created_at`, `created_by`.
 - TrainingJob: `id`, `dataset_version_id`, `model_family`, `base_model`, `status`, `hyperparameters`, `created_at`, `started_at`, `finished_at`, `error_message`, `output_model_id`.
 - Model: `id`, `name`, `version`, `training_job_id`, `dataset_version_id`, `model_family`, `artifact_uri`, `metrics_summary`, `status`, `created_at`.
-- ModelExport: `id`, `model_id`, `format`, `artifact_uri`, `status`, `created_at`, `error_message`.
+- ModelExport: `id`, `model_id`, `format`, `precision`, `artifact_uri`, `status`, `created_at`, `error_message`, `benchmark_summary`.

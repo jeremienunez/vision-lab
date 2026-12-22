@@ -11,6 +11,7 @@ from perception_worker.contracts.training_job import (
     TrainingHyperparametersPayload,
     TrainingJobPayload,
 )
+from perception_worker.domain.training_result import TrainingResult
 
 
 def payload_fixture() -> TrainingJobPayload:
@@ -69,6 +70,19 @@ def test_training_worker_returns_false_when_queue_is_empty() -> None:
     )
 
     assert processor.run_once() is False
+
+
+def test_training_worker_records_failures_without_a_message() -> None:
+    class FailingTrainer:
+        def train(self, job: TrainingJobPayload) -> TrainingResult:
+            raise MemoryError
+
+    repository = InMemoryTrainingJobRepository([payload_fixture()])
+
+    with pytest.raises(MemoryError):
+        TrainingJobProcessor(job_repository=repository, trainer=FailingTrainer()).run_once()
+
+    assert repository.failed_errors == {"job_001": "MemoryError"}
 
 
 def test_process_once_cli_rejects_missing_database_url(monkeypatch: pytest.MonkeyPatch) -> None:

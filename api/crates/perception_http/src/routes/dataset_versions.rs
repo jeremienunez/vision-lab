@@ -37,10 +37,12 @@ async fn list_dataset_versions(
 ) -> Result<Json<ListDatasetVersionsResponse>, DatasetVersionRouteError> {
     let dataset_id =
         DatasetId::parse(dataset_id).map_err(|_| UseCaseError::Validation("invalid dataset id"))?;
-    let versions =
-        ListDatasetVersionsUseCase::new(state.dataset_repository(), state.dataset_version_repository())
-            .execute(dataset_id)
-            .await?;
+    let versions = ListDatasetVersionsUseCase::new(
+        state.dataset_repository(),
+        state.dataset_version_repository(),
+    )
+    .execute(dataset_id)
+    .await?;
 
     Ok(Json(ListDatasetVersionsResponse {
         dataset_versions: versions

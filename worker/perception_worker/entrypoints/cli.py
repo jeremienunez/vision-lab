@@ -5,15 +5,26 @@ import io
 import json
 import os
 import socket
+import sys
 from pathlib import Path
 from typing import Annotated
 
 import typer
 
+from perception_worker.adapters.db.postgres_dataset_snapshot_source import (
+    PostgresDatasetSnapshotSource,
+)
 from perception_worker.adapters.db.postgres_job_repository import PostgresTrainingJobRepository
+from perception_worker.adapters.db.postgres_model_export_repository import (
+    PostgresModelExportRepository,
+)
 from perception_worker.adapters.huggingface.dataset_client import HuggingFaceDatasetClient
 from perception_worker.adapters.inference.webcam_capture import OpenCvWebcamFrameCapture
 from perception_worker.adapters.inference.yolo_object_detector import YoloObjectDetector
+from perception_worker.adapters.storage.local_calibration_store import (
+    LocalCalibrationStore,
+    validate_calibration_dataset,
+)
 from perception_worker.adapters.storage.local_dataset_ingestion_store import (
     LocalDatasetIngestionStore,
 )
@@ -24,13 +35,16 @@ from perception_worker.adapters.training.fake_trainer import FakeTrainer
 from perception_worker.adapters.training.tiny_torch_trainer import TinyTorchTrainer
 from perception_worker.adapters.training.yolo_dataset_materializer import (
     LocalYoloDatasetWriter,
-    PostgresYoloDatasetMaterializer,
+    SnapshotYoloDatasetMaterializer,
 )
 from perception_worker.adapters.training.yolo_finetune_trainer import YoloFineTuneTrainer
+from perception_worker.app.build_calibration_dataset import CalibrationDatasetBuilder
 from perception_worker.app.ingest_dataset import DatasetIngestionService
+from perception_worker.app.process_model_export import ModelExportProcessor
 from perception_worker.app.process_training_job import TrainingJobProcessor
 from perception_worker.app.run_live_webcam_detection import LiveWebcamDetector
 from perception_worker.contracts.dataset_ingestion import DatasetIngestionCommand
+from perception_worker.domain.model_export import ModelExportError
 
 app = typer.Typer(add_completion=False)
 
@@ -115,15 +129,9 @@ def process_once(
         typer.echo("Only postgres repository backend is supported for process-once", err=True)
         raise typer.Exit(1)
 
-    database_url = os.environ.get("PERCEPTIONLAB_DATABASE_URL")
-    if not database_url:
-        typer.echo("PERCEPTIONLAB_DATABASE_URL is required", err=True)
-        raise typer.Exit(1)
-
+    database_url = required_database_url()
     resolved_worker_id = worker_id or default_worker_id()
-    resolved_artifact_root = artifact_root or Path(
-        os.environ.get("PERCEPTIONLAB_ARTIFACT_ROOT", ".perceptionlab/artifacts")
-    )
+    resolved_artifact_root = artifact_root or default_artifact_root()
     repository = PostgresTrainingJobRepository(
         database_url=database_url,
         worker_id=resolved_worker_id,
@@ -139,6 +147,77 @@ def process_once(
     processed = processor.run_once()
 
     typer.echo(json.dumps({"processed": processed, "worker_id": resolved_worker_id}, indent=2))
+
+
+@app.command("process-export-once")
+def process_export_once(
+    worker_id: Annotated[str | None, typer.Option()] = None,
+    artifact_root: Annotated[Path | None, typer.Option()] = None,
+    calibration_root: Annotated[Path | None, typer.Option()] = None,
+    benchmark_iterations: Annotated[int, typer.Option(min=1)] = 20,
+) -> None:
+    """Convert the oldest queued model export and benchmark the artifact."""
+    # Only this command needs the ONNX packages: the others keep working in an environment
+    # synced before they were added.
+    from perception_worker.adapters.export.onnx_model_exporter import OnnxModelExporter
+
+    database_url = required_database_url()
+    resolved_worker_id = worker_id or default_worker_id()
+    processor = ModelExportProcessor(
+        export_repository=PostgresModelExportRepository(
+            database_url=database_url,
+            worker_id=resolved_worker_id,
+        ),
+        exporter=OnnxModelExporter(
+            artifact_root=artifact_root or default_artifact_root(),
+            calibration_store=LocalCalibrationStore(
+                root=calibration_root or default_calibration_root()
+            ),
+            snapshot_source=PostgresDatasetSnapshotSource(database_url=database_url),
+            benchmark_iterations=benchmark_iterations,
+        ),
+    )
+    try:
+        # Ultralytics logs to stdout, which is reserved for the JSON summary.
+        with contextlib.redirect_stdout(sys.stderr):
+            processed = processor.run_once()
+    except ModelExportError as error:
+        typer.echo(f"export failed: {error}", err=True)
+        raise typer.Exit(1) from error
+
+    typer.echo(json.dumps({"processed": processed, "worker_id": resolved_worker_id}, indent=2))
+
+
+@app.command("calibration-build")
+def calibration_build(
+    dataset_version_id: Annotated[str, typer.Option()],
+    calibration_root: Annotated[Path | None, typer.Option()] = None,
+    max_frames: Annotated[int, typer.Option(min=1)] = 300,
+) -> None:
+    """Copy train and validation frames of a dataset version into a calibration dataset."""
+    builder = CalibrationDatasetBuilder(
+        source=PostgresDatasetSnapshotSource(database_url=required_database_url()),
+        store=LocalCalibrationStore(root=calibration_root or default_calibration_root()),
+    )
+    try:
+        dataset_root = builder.build(
+            dataset_version_id=dataset_version_id,
+            max_frames=max_frames,
+        )
+    except ValueError as error:
+        typer.echo(f"calibration build failed: {error}", err=True)
+        raise typer.Exit(1) from error
+
+    report_calibration(dataset_root=dataset_root, min_frames=1)
+
+
+@app.command("calibration-validate")
+def calibration_validate(
+    dataset_root: Annotated[Path, typer.Argument()],
+    min_frames: Annotated[int, typer.Option(min=1)] = 1,
+) -> None:
+    """Check a calibration dataset and exit with 1 when quantization must not use it."""
+    report_calibration(dataset_root=dataset_root, min_frames=min_frames)
 
 
 @app.command("detect-image")
@@ -242,6 +321,29 @@ def detect_webcam_live(
     typer.echo(json.dumps(result.to_summary(), indent=2))
 
 
+def report_calibration(*, dataset_root: Path, min_frames: int) -> None:
+    validation = validate_calibration_dataset(dataset_root, min_frames=min_frames)
+    typer.echo(json.dumps(validation.to_summary(), indent=2))
+    if not validation.valid:
+        raise typer.Exit(1)
+
+
+def required_database_url() -> str:
+    database_url = os.environ.get("PERCEPTIONLAB_DATABASE_URL")
+    if not database_url:
+        typer.echo("PERCEPTIONLAB_DATABASE_URL is required", err=True)
+        raise typer.Exit(1)
+    return database_url
+
+
+def default_artifact_root() -> Path:
+    return Path(os.environ.get("PERCEPTIONLAB_ARTIFACT_ROOT", ".perceptionlab/artifacts"))
+
+
+def default_calibration_root() -> Path:
+    return Path(os.environ.get("PERCEPTIONLAB_CALIBRATION_ROOT", ".perceptionlab/calibration"))
+
+
 def parse_classes(value: str) -> tuple[str, ...]:
     return tuple(class_name.strip() for class_name in value.split(",") if class_name.strip())
 
@@ -265,8 +367,8 @@ def build_trainer(
 
         return YoloFineTuneTrainer(
             artifact_root=artifact_root / "models",
-            dataset_materializer=PostgresYoloDatasetMaterializer(
-                database_url=database_url,
+            dataset_materializer=SnapshotYoloDatasetMaterializer(
+                source=PostgresDatasetSnapshotSource(database_url=database_url),
                 writer=LocalYoloDatasetWriter(root=artifact_root / "datasets"),
             ),
         )
