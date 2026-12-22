@@ -18,7 +18,7 @@ services:
       retries: 10
 
   api:
-    image: rust:1.93-bookworm
+    image: rust:1.94-bookworm
     working_dir: /workspace
     command: cargo run --manifest-path api/Cargo.toml -p perception_api
     environment:
